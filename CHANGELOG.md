@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Redaction of Aadhaar numbers (`[AADHAAR]`): 12 digits, unbroken or 4-4-4, in ASCII or Indic-script digits, confirmed by the Verhoeff check digit or an Aadhaar keyword before the number; masked forms too (#12).
+- Redaction of PAN numbers (`[PAN]`): capitals with a valid holder-type letter, or any case and spacing after a PAN keyword (#13).
+- Both are on by default, including in profiles saved before this release, and turning either off needs `finetune_export_sensitive` like every other type.
+
 ## [0.1.0] - 2026-11-19
 
 ### Added

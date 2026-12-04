@@ -30,6 +30,12 @@ final class RedactorFactory
         if ($profile->redactionOn('ip')) {
             $rules[] = new IpRule();
         }
+        if ($profile->redactionOn('aadhaar')) {
+            $rules[] = new AadhaarRule();
+        }
+        if ($profile->redactionOn('pan')) {
+            $rules[] = new PanRule();
+        }
         if ($profile->redactionOn('phone')) {
             $rules[] = new PhoneRule();
         }

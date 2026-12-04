@@ -19,7 +19,7 @@ Redaction is best-effort. It will miss some personal data. The export, and what 
 * Published posts only by default; other statuses need a setting and a stronger capability.
 * Three record shapes: chat, prompt and completion, plain text, filled from generic templates you edit.
 * Cleans block markup, shortcodes, scripts and embeds.
-* Redacts URLs' query strings, emails, IP addresses, phone numbers, addresses, postcodes and names, on by default.
+* Redacts URLs' query strings, emails, IP addresses, Aadhaar and PAN numbers, phone numbers, addresses, postcodes and names, on by default.
 * Preview and count without writing anything.
 * Local token estimate. No model calls, no uploads, no network calls except a self-check to your own site.
 * Files go to a protected directory outside the web root. If none is safe, nothing runs.

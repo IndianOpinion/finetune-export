@@ -1,0 +1,250 @@
+<?php
+
+declare(strict_types=1);
+
+namespace IndianOpinion\FinetuneExport\Tests\Unit;
+
+use IndianOpinion\FinetuneExport\Profile;
+use IndianOpinion\FinetuneExport\Redaction\AadhaarRule;
+use IndianOpinion\FinetuneExport\Redaction\AddressRule;
+use IndianOpinion\FinetuneExport\Redaction\EmailRule;
+use IndianOpinion\FinetuneExport\Redaction\IpRule;
+use IndianOpinion\FinetuneExport\Redaction\NameRule;
+use IndianOpinion\FinetuneExport\Redaction\PanRule;
+use IndianOpinion\FinetuneExport\Redaction\PhoneRule;
+use IndianOpinion\FinetuneExport\Redaction\RedactionContext;
+use IndianOpinion\FinetuneExport\Redaction\RedactionResult;
+use IndianOpinion\FinetuneExport\Redaction\RedactionRule;
+use IndianOpinion\FinetuneExport\Redaction\Redactor;
+use IndianOpinion\FinetuneExport\Redaction\UrlRule;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Aadhaar and PAN redaction (issues #12 and #13).
+ *
+ * Every number here is invented. The "valid" Aadhaar fixtures are patterned
+ * prefixes with a computed Verhoeff check digit, so they pass the check the
+ * way a real number would.
+ */
+final class IndianIdRedactionTest extends TestCase
+{
+    /**
+     * @param list<RedactionRule> $rules
+     */
+    private function redact(string $text, array $rules): RedactionResult
+    {
+        return (new Redactor($rules))->redact($text, new RedactionContext(Profile::DEFAULT_PLACEHOLDERS));
+    }
+
+    /**
+     * The default rules in the factory's order.
+     *
+     * @return list<RedactionRule>
+     */
+    private function all(): array
+    {
+        return [
+            new UrlRule(), new EmailRule(), new IpRule(), new AadhaarRule(), new PanRule(), new PhoneRule(),
+            new AddressRule(), new NameRule([], [], NameRule::HONORIFICS, NameRule::STOPLIST, []),
+        ];
+    }
+
+    public function testVerhoeff(): void
+    {
+        self::assertTrue(AadhaarRule::verhoeff('2363'), 'textbook example');
+        self::assertFalse(AadhaarRule::verhoeff('2364'));
+        self::assertTrue(AadhaarRule::verhoeff('234567890124'));
+        self::assertFalse(AadhaarRule::verhoeff('234567890123'));
+        self::assertFalse(AadhaarRule::verhoeff(''));
+        self::assertFalse(AadhaarRule::verhoeff('12a4'));
+        // Every single-digit change and every adjacent swap is caught.
+        $good = '987654321012';
+        for ($i = 0; $i < 12; $i++) {
+            for ($n = 0; $n <= 9; $n++) {
+                $changed = substr_replace($good, (string) $n, $i, 1);
+                if ($changed !== $good) {
+                    self::assertFalse(AadhaarRule::verhoeff($changed), $changed);
+                }
+            }
+            if ($i < 11 && $good[$i] !== $good[$i + 1]) {
+                $swapped = substr_replace($good, $good[$i + 1] . $good[$i], $i, 2);
+                self::assertFalse(AadhaarRule::verhoeff($swapped), $swapped);
+            }
+        }
+    }
+
+    public function testAsciiDigits(): void
+    {
+        self::assertSame('234567890124', AadhaarRule::asciiDigits('२३४५ ६७८९ ०१२४'));
+        self::assertSame('0123456789', AadhaarRule::asciiDigits('০১২৩৪৫৬৭৮৯'));
+        self::assertSame('0123456789', AadhaarRule::asciiDigits('௦௧௨௩௪௫௬௭௮௯'));
+        self::assertSame('5', AadhaarRule::asciiDigits('5-٩'), 'Arabic-Indic digits are not accepted');
+    }
+
+    public function testLeadStartsOnAWholeCharacter(): void
+    {
+        $text = 'आधार 1234';
+        $offset = strpos($text, '1');
+        self::assertSame('धार ', Redactor::lead($text, (int) $offset, 10), 'cut inside the first letter moves forward');
+        self::assertSame('आधार ', Redactor::lead($text, (int) $offset));
+        self::assertSame('', Redactor::lead($text, 0));
+    }
+
+    #[DataProvider('aadhaarFound')]
+    public function testAadhaarFound(string $input, string $expected): void
+    {
+        $result = $this->redact($input, [new AadhaarRule()]);
+        self::assertSame($expected, $result->text);
+        self::assertSame(substr_count($expected, '[AADHAAR]'), $result->counts['aadhaar'] ?? 0);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function aadhaarFound(): array
+    {
+        return [
+            'issue example, keyword, check digit wrong' => ['My Aadhaar is 2345 6789 0123.', 'My Aadhaar is [AADHAAR].'],
+            'issue example unspaced' => ['My Aadhaar is 234567890123.', 'My Aadhaar is [AADHAAR].'],
+            'spaces, valid' => ['Card 2345 6789 0124 was shown.', 'Card [AADHAAR] was shown.'],
+            'hyphens, valid' => ['ID 9876-5432-1012 on file', 'ID [AADHAAR] on file'],
+            'unbroken, valid' => ['Number 555566667771 noted', 'Number [AADHAAR] noted'],
+            'no-break spaces' => ["Number 3141\u{00A0}5926\u{00A0}5351 noted", 'Number [AADHAAR] noted'],
+            'narrow no-break spaces' => ["3141\u{202F}5926\u{202F}5351", '[AADHAAR]'],
+            'non-breaking hyphens' => ["3141\u{2011}5926\u{2011}5351", '[AADHAAR]'],
+            'in brackets' => ['(2345 6789 0124)', '([AADHAAR])'],
+            'in quotes' => ['"9876 5432 1012"', '"[AADHAAR]"'],
+            'colon, no space' => ['Aadhaar:234567890123,', 'Aadhaar:[AADHAAR],'],
+            'end of sentence' => ['It was 2345-6789-0124.', 'It was [AADHAAR].'],
+            'start of line' => ["Note\n2345 6789 0124 here", "Note\n[AADHAAR] here"],
+            'two in a row' => ['2345 6789 0124, 9876 5432 1012', '[AADHAAR], [AADHAAR]'],
+            'misspelt keyword' => ['Aadhar no. 1234 5678 9012', 'Aadhar no. [AADHAAR]'],
+            'UID keyword' => ['UID: 1234-5678-9012', 'UID: [AADHAAR]'],
+            'UIDAI keyword, lower case' => ['uidai number 000011112222', 'uidai number [AADHAAR]'],
+            'Devanagari digits, valid' => ['संख्या २३४५ ६७८९ ०१२४ है', 'संख्या [AADHAAR] है'],
+            'Devanagari keyword' => ['मेरा आधार नंबर २३४५ ६७८९ ०१२३ है', 'मेरा आधार नंबर [AADHAAR] है'],
+            'Bengali digits, valid' => ['নম্বর ২৩৪৫ ৬৭৮৯ ০১২৪', 'নম্বর [AADHAAR]'],
+            'Tamil keyword, ASCII digits' => ['ஆதார் எண் 1234 5678 9012', 'ஆதார் எண் [AADHAAR]'],
+            'Gujarati digits, valid' => ['૨૩૪૫ ૬૭૮૯ ૦૧૨૪', '[AADHAAR]'],
+            'masked, capitals' => ['Aadhaar XXXX XXXX 1234 verified', 'Aadhaar [AADHAAR] verified'],
+            'masked, no keyword' => ['Shown as xxxx-xxxx-5678.', 'Shown as [AADHAAR].'],
+            'masked, unbroken' => ['XXXXXXXX9012', '[AADHAAR]'],
+            'masked, stars' => ['**** **** 4321', '[AADHAAR]'],
+            'masked, bullets' => ["\u{2022}\u{2022}\u{2022}\u{2022} \u{2022}\u{2022}\u{2022}\u{2022} 4321", '[AADHAAR]'],
+            // Accepted cost: a 12-digit number that passes the check is
+            // replaced whatever it is. A phone number with the country code
+            // is still personal data, so losing it is harmless.
+            'country-code phone that happens to pass' => ['Call 919876543216', 'Call [AADHAAR]'],
+        ];
+    }
+
+    #[DataProvider('aadhaarLeft')]
+    public function testAadhaarLeftAlone(string $input): void
+    {
+        self::assertSame($input, $this->redact($input, [new AadhaarRule()])->text);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function aadhaarLeft(): array
+    {
+        return [
+            'check digit wrong, no keyword' => ['Order 2345 6789 0123 shipped.'],
+            'country-code phone, unbroken' => ['Call 919876543210 now.'],
+            'plus phone in 4-4-4 groups' => ['Call +91 9876 5432 1012.'],
+            'valid but starts with 1' => ['Ref 123456789010 closed.'],
+            'valid but starts with 0' => ['Ref 012345678906 closed.'],
+            'keyword too far away' => ['Aadhaar enrolment centres opened in many towns this week, and order 2345 6789 0123 arrived.'],
+            'card number' => ['Card 4111 1111 1111 1111 declined.'],
+            'valid groups inside a card number' => ['Card 9876 5432 1012 3456 declined.'],
+            'valid groups after a longer number' => ['Card 4111 9876 5432 1012 declined.'],
+            'thirteen digits' => ['EAN 2345678901245 on the box.'],
+            'eleven digits' => ['Ref 23456789012 only.'],
+            'mixed separators' => ['Ref 2345 6789-0124 only.'],
+            'separator only once' => ['Ref 2345 67890124 only.'],
+            'glued to letters' => ['INV234567890124 and 234567890124X.'],
+            'glued to Devanagari letters' => ['क२३४५६७८९०१२४'],
+            'decimal part' => ['Total 2345 6789 0124.50 settled.'],
+            'decimal comma' => ['Total 234567890124,50 settled.'],
+            'after a rupee sign' => ['Budget ₹234567890124 approved.'],
+            'after Rs' => ['Budget Rs. 2345 6789 0124 approved.'],
+            'three years' => ['Seasons 1990 1990 1993 were dry.'],
+            'Indian digit grouping' => ['Rs 2,34,56,78,90,124 in all.'],
+            'dotted groups' => ['Version 2345.6789.0124 shipped.'],
+            'masked card number' => ['Card XXXX XXXX XXXX 1234 declined.'],
+            'masked with two digits' => ['XXXX XXXX 12'],
+            'Arabic-Indic digits' => ['٢٣٤٥ ٦٧٨٩ ٠١٢٤'],
+        ];
+    }
+
+    #[DataProvider('panFound')]
+    public function testPanFound(string $input, string $expected): void
+    {
+        $result = $this->redact($input, [new PanRule()]);
+        self::assertSame($expected, $result->text);
+        self::assertSame(substr_count($expected, '[PAN]'), $result->counts['pan'] ?? 0);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function panFound(): array
+    {
+        return [
+            'issue example, keyword, fourth letter D' => ['My PAN is ABCDE1234F.', 'My PAN is [PAN].'],
+            'person' => ['Filed under ABCPE1234F today.', 'Filed under [PAN] today.'],
+            'company' => ['Company AAACZ9999K filed.', 'Company [PAN] filed.'],
+            'Hindu undivided family' => ['AAAHQ1111Z', '[PAN]'],
+            'firm, trust, government' => ['AAAFQ1111Z AAATQ1111Z AAAGQ1111Z', '[PAN] [PAN] [PAN]'],
+            'in brackets' => ['(ABCPE1234F)', '([PAN])'],
+            'after a colon' => ['PAN:ABCPE1234F,', 'PAN:[PAN],'],
+            'possessive' => ["ABCPE1234F's return", "[PAN]'s return"],
+            'end of sentence' => ['It is ABCPE1234F.', 'It is [PAN].'],
+            'lower case with keyword' => ['pan abcpe1234f', 'pan [PAN]'],
+            'mixed case with keyword' => ['PAN card AbCdE1234f', 'PAN card [PAN]'],
+            'spaced with keyword' => ['PAN: ABCDE 1234 F', 'PAN: [PAN]'],
+            'hyphenated with keyword' => ['PAN no. ABCDE-1234-F', 'PAN no. [PAN]'],
+            'long keyword' => ['Permanent Account Number ABCDE1234F', 'Permanent Account Number [PAN]'],
+            'Hindi keyword' => ['पैन नंबर ABCDE1234F है', 'पैन नंबर [PAN] है'],
+            'Devanagari text around' => ['संख्या ABCPE1234F है', 'संख्या [PAN] है'],
+        ];
+    }
+
+    #[DataProvider('panLeft')]
+    public function testPanLeftAlone(string $input): void
+    {
+        self::assertSame($input, $this->redact($input, [new PanRule()])->text);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function panLeft(): array
+    {
+        return [
+            'fourth letter not a holder type' => ['Code ABCDE1234F printed.'],
+            'capitalised word and digits' => ['The COVID1234X batch.'],
+            'lower case, no keyword' => ['token abcpe1234f here'],
+            'spaced, no keyword' => ['Ref ABCPE 1234 F here'],
+            'inside a GSTIN' => ['GSTIN 27ABCPE1234F1Z5 on the bill.'],
+            'five digits' => ['ABCPE12345F'],
+            'three digits' => ['ABCPE123F'],
+            'no final letter' => ['ABCPE1234'],
+            'extra leading letter' => ['XABCPE1234F'],
+            'extra trailing letter' => ['ABCPE1234FG'],
+            'vehicle registration' => ['Car MH12AB1234 seized.'],
+            'IFSC' => ['IFSC HDFC0001234 branch.'],
+            'standard name' => ['ISO9001 and IS14543 certified.'],
+            'keyword too far away' => ['PAN-India rollout of the new scheme continues across many states, code ABCDE1234F.'],
+            'Japan is not the keyword' => ['Japan abcde1234f'],
+        ];
+    }
+
+    /** Both rules in the default set, with the phone rule after them (issue repros). */
+    public function testDefaultRuleSet(): void
+    {
+        $result = $this->redact(
+            'My Aadhaar is 2345 6789 0123. My PAN is ABCDE1234F. Call +91 98765 43210 or +91 9876 5432 1012.',
+            $this->all()
+        );
+        self::assertSame('My Aadhaar is [AADHAAR]. My PAN is [PAN]. Call [PHONE] or [PHONE].', $result->text);
+        self::assertSame(['aadhaar' => 1, 'pan' => 1, 'phone' => 2], $result->counts);
+        // The existing phone traps are untouched by the new rules.
+        $text = 'Between 1998 and 2024 2025 2026 sales grew. It cost Rs 1234567890. Room 12345 on floor 3.';
+        self::assertSame($text, $this->redact($text, $this->all())->text);
+    }
+}

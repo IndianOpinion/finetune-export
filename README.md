@@ -81,8 +81,8 @@ Profile settings (Profiles tab, or `wp finetune-export profiles import`):
 | Shape | `chat` | `chat`, `prompt_completion`, `text` |
 | Templates | `Write an article with the headline: {title}` and `{body}` | Generic; replace them |
 | Include metadata | off | Adds post id, permalink, date |
-| Redaction, each type | on | url, email, ip, phone, address, name. Turning one off needs `finetune_export_sensitive` |
-| Placeholders | `[NAME]`, `[EMAIL]`, `[PHONE]`, `[ADDRESS]`, `[POSTCODE]`, `[IP]` | |
+| Redaction, each type | on | url, email, ip, aadhaar, pan, phone, address, name. Turning one off needs `finetune_export_sensitive` |
+| Placeholders | `[NAME]`, `[EMAIL]`, `[PHONE]`, `[ADDRESS]`, `[POSTCODE]`, `[IP]`, `[AADHAAR]`, `[PAN]` | |
 | Name sources | users, my list, honorifics, filter | Users include display, first, last, nick names and logins |
 | Allowlist | empty | Names and phrases never replaced |
 | Consistent pseudonyms | off | `[NAME_1]`, `[NAME_2]` per record |
@@ -128,7 +128,7 @@ REST: `GET|HEAD /wp-json/finetune-export/v1/download/<token>`, `POST /finetune-e
 
 1. **Select.** Posts are read in ascending id order through `get_posts`, in batches. Every narrowing rule that drops a post counts a reason (`out_of_range`, `excluded_term`, `excluded_author`, `too_short`, `too_long`, `opted_out`, `opted_out_category`, `duplicate`, and so on). Revisions, attachments, trash and autosaves are never selected.
 2. **Clean.** Block comments and shortcode tags go, enclosed shortcode text stays, scripts, iframes, forms and similar elements go with their content, entities are decoded, whitespace and invisible characters are normalised.
-3. **Fill templates, then redact** in a fixed order: URLs, emails, IPs, phones, addresses and postcodes, names. Placeholders are protected markers, so a later rule never matches an earlier placeholder.
+3. **Fill templates, then redact** in a fixed order: URLs, emails, IPs, Aadhaar numbers, PAN numbers, phones, addresses and postcodes, names. Placeholders are protected markers, so a later rule never matches an earlier placeholder.
 4. **Estimate** tokens locally (see below), apply the token limit, encode one JSON object per line.
 5. **Write** batch by batch to a `.part` file (0600) in the protected directory (0700, with deny files). On completion it is renamed. A dead batch is cut back to the last good offset and resumed.
 6. **Download** through a signed link: 83 characters, no file extension, HMAC-SHA256 over job, user, expiry and a nonce, keyed by the site salts and a per-site secret. Anonymous requests get 401 before any lookup; every other refusal, including an expired link, is the same 404.
@@ -142,6 +142,9 @@ If the directory is inside the web root (acknowledged), a **self-check** on save
 ## Limitations
 
 - Redaction is lists and patterns. It misses names not on a list and not after an honorific, unusual address and phone formats, and personal data in images. It also replaces some text that is not personal. Review the preview and the redaction report.
+- **Aadhaar numbers** are caught as 12 digits, unbroken or in 4-4-4 groups with the same space or hyphen twice, in ASCII or Indic-script digits (Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam), when the first digit is 2 to 9 and the Verhoeff check digit is right, or when the word Aadhaar (or Aadhar, UID, UIDAI, or the word in an Indic script) is within 40 characters before the number. Masked forms such as `XXXX XXXX 1234` are replaced too. Missed: a mistyped number with no keyword before it, other groupings (`2345 67890123`, dots), numbers glued to letters, and the 16-digit Virtual ID. About one in ten unrelated 12-digit numbers that start with 2 to 9 passes the check and is replaced, for example an unbroken phone number with its country code.
+- **PAN numbers** are caught as five letters, four digits and one letter, in capitals, with a fourth letter that is a holder type (P, C, H, F, A, T, B, L, J, G or E). With the word PAN (or Permanent Account Number, or पैन) within 40 characters before it, any fourth letter and any case count, and one space or hyphen between the parts is allowed. Missed: a lower-case or spaced PAN with no keyword before it, and a PAN inside a GSTIN (`27ABCPE1234F1Z5`), which is left whole. Capitalised product or batch codes of the same shape are replaced.
+- Other Indian identity numbers (voter ID, driving licence, passport, UPI IDs) have no rule.
 - Single-word names from site users need 4 or more letters, a capital, and not to start a sentence; this trades recall for fewer false hits.
 - The token estimate is advisory.
 - No multi-turn chat records in 0.1.0.
