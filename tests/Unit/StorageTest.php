@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace IndianOpinion\FinetuneExport\Tests\Unit;
 
+use IndianOpinion\FinetuneExport\FinetuneExportException;
 use IndianOpinion\FinetuneExport\Storage\Storage;
 use IndianOpinion\FinetuneExport\Tests\TestCase;
 use IndianOpinion\FinetuneExport\UnsafeDirectory;
@@ -179,6 +180,56 @@ final class StorageTest extends TestCase
             $chunks[] = strlen($c);
         }, 4096);
         self::assertSame([4096, 4096, 1808], $chunks);
+    }
+
+    /**
+     * A failed filesystem call surfaces as the typed exception only, with
+     * the reason, and never as a PHP warning (phpunit.xml.dist fails the
+     * run on warnings). A directory in the file's place fails for root too.
+     */
+    public function testFailedOpenAndRenameThrowWithoutWarning(): void
+    {
+        $storage = $this->storage();
+        $storage->ensure();
+        $part = Storage::fileName(1, Storage::newRandom(), 'train', false, true);
+        $final = Storage::fileName(1, Storage::newRandom(), 'train', false, false);
+        mkdir($storage->path($part));
+        try {
+            $storage->openAt($part, 0);
+            self::fail('Expected FinetuneExportException from openAt');
+        } catch (FinetuneExportException $e) {
+            self::assertStringContainsString('for writing: ', $e->getMessage());
+            self::assertStringNotContainsString($storage->resolve()->path, $e->getMessage());
+        }
+        rmdir($storage->path($part));
+        file_put_contents($storage->path($part), 'x');
+        mkdir($storage->path($final));
+        file_put_contents($storage->path($final) . '/keep', 'x');
+        $this->expectException(FinetuneExportException::class);
+        $this->expectExceptionMessageMatches('/^Could not rename .+: .+\.$/');
+        $storage->finalise($part, $final);
+    }
+
+    /** A removal the file system refuses throws without a PHP warning (issue #9). */
+    public function testRefusedRemovalThrowsWithoutWarning(): void
+    {
+        if (function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('Root ignores directory permissions.');
+        }
+        $storage = $this->storage();
+        $dir = $storage->ensure();
+        $name = Storage::fileName(1, Storage::newRandom(), 'train', false, false);
+        file_put_contents($storage->path($name), 'x');
+        chmod($dir->path, 0500);
+        try {
+            $storage->removeExportFile($name);
+            self::fail('Expected FinetuneExportException');
+        } catch (FinetuneExportException $e) {
+            self::assertSame('Could not remove ' . $name . ': Permission denied.', $e->getMessage());
+        } finally {
+            chmod($dir->path, 0700);
+        }
+        self::assertFileExists($storage->path($name));
     }
 
     /**

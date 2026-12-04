@@ -154,10 +154,10 @@ final class Storage
         foreach ($targets as $target) {
             if (!is_dir($target)) {
                 $old = umask(0077);
-                $made = mkdir($target, 0700, true);
+                [$made, $why] = self::quietly(static fn (): bool => mkdir($target, 0700, true));
                 umask($old);
                 if (!$made && !is_dir($target)) {
-                    throw new UnsafeDirectory('Could not create the export directory ' . $target . '.');
+                    throw new UnsafeDirectory('Could not create the export directory ' . $target . $why . '.');
                 }
             }
             if (!is_writable($target)) {
@@ -203,9 +203,10 @@ final class Storage
     public function size(string $name): int
     {
         clearstatcache(true, $this->path($name));
-        $size = filesize($this->path($name));
+        $path = $this->path($name);
+        [$size, $why] = self::quietly(static fn (): int|false => filesize($path));
         if ($size === false) {
-            throw new FinetuneExportException('Could not read the size of ' . $name . '.');
+            throw new FinetuneExportException('Could not read the size of ' . $name . $why . '.');
         }
         return $size;
     }
@@ -221,10 +222,10 @@ final class Storage
         $offset = max(0, $offset);
         $path = $this->path($name);
         $old = umask(0177);
-        $handle = fopen($path, 'c+b');
+        [$handle, $why] = self::quietly(static fn () => fopen($path, 'c+b'));
         umask($old);
         if ($handle === false) {
-            throw new FinetuneExportException('Could not open ' . $name . ' for writing.');
+            throw new FinetuneExportException('Could not open ' . $name . ' for writing' . $why . '.');
         }
         $this->checkMode($path, 0600);
         if (!ftruncate($handle, $offset) || fseek($handle, $offset) !== 0) {
@@ -265,8 +266,11 @@ final class Storage
      */
     public function finalise(string $partName, string $finalName): void
     {
-        if (!rename($this->path($partName), $this->path($finalName))) {
-            throw new FinetuneExportException('Could not rename ' . $partName . ' to ' . $finalName . '.');
+        $from = $this->path($partName);
+        $to = $this->path($finalName);
+        [$ok, $why] = self::quietly(static fn (): bool => rename($from, $to));
+        if (!$ok) {
+            throw new FinetuneExportException('Could not rename ' . $partName . ' to ' . $finalName . $why . '.');
         }
     }
 
@@ -278,9 +282,10 @@ final class Storage
      */
     public function stream(string $name, callable $sink, int $chunk = self::CHUNK): void
     {
-        $handle = fopen($this->path($name), 'rb');
+        $path = $this->path($name);
+        [$handle, $why] = self::quietly(static fn () => fopen($path, 'rb'));
         if ($handle === false) {
-            throw new FinetuneExportException('Could not open ' . $name . ' for reading.');
+            throw new FinetuneExportException('Could not open ' . $name . ' for reading' . $why . '.');
         }
         try {
             while (!feof($handle)) {
@@ -313,8 +318,9 @@ final class Storage
         if (!is_file($path) || is_link($path)) {
             throw new FinetuneExportException('Refusing to remove ' . $name . ': it is not a regular file.');
         }
-        if (!unlink($path)) {
-            throw new FinetuneExportException('Could not remove ' . $name . '.');
+        [$ok, $why] = self::quietly(static fn (): bool => unlink($path));
+        if (!$ok) {
+            throw new FinetuneExportException('Could not remove ' . $name . $why . '.');
         }
     }
 
@@ -329,10 +335,11 @@ final class Storage
         $name = 'canary-' . self::newRandom() . '.txt';
         $content = 'finetune-export-canary-' . self::newRandom();
         $old = umask(0177);
-        $ok = file_put_contents($dir->path . '/' . $name, $content);
+        $path = $dir->path . '/' . $name;
+        [$ok, $why] = self::quietly(static fn (): int|false => file_put_contents($path, $content));
         umask($old);
         if ($ok === false) {
-            throw new FinetuneExportException('Could not write the canary file.');
+            throw new FinetuneExportException('Could not write the canary file' . $why . '.');
         }
         return ['name' => $name, 'content' => $content];
     }
@@ -346,8 +353,12 @@ final class Storage
             throw new \InvalidArgumentException('Not a canary file name.');
         }
         $path = $this->resolve()->path . '/' . $name;
-        if (is_file($path) && !unlink($path)) {
-            throw new FinetuneExportException('Could not remove the canary file ' . $name . '.');
+        if (!is_file($path)) {
+            return;
+        }
+        [$ok, $why] = self::quietly(static fn (): bool => unlink($path));
+        if (!$ok) {
+            throw new FinetuneExportException('Could not remove the canary file ' . $name . $why . '.');
         }
     }
 
@@ -363,9 +374,9 @@ final class Storage
         if (!is_dir($dir)) {
             return [];
         }
-        $entries = scandir($dir);
+        [$entries, $why] = self::quietly(static fn (): array|false => scandir($dir));
         if ($entries === false) {
-            throw new FinetuneExportException('Could not list the export directory.');
+            throw new FinetuneExportException('Could not list the export directory' . $why . '.');
         }
         $out = [];
         foreach ($entries as $entry) {
@@ -424,10 +435,10 @@ final class Storage
                 continue;
             }
             $old = umask(0133);
-            $ok = file_put_contents($path, $content);
+            [$ok, $why] = self::quietly(static fn (): int|false => file_put_contents($path, $content));
             umask($old);
             if ($ok === false) {
-                throw new UnsafeDirectory('Could not write ' . $name . ' into the export directory.');
+                throw new UnsafeDirectory('Could not write ' . $name . ' into the export directory' . $why . '.');
             }
         }
     }
@@ -435,14 +446,15 @@ final class Storage
     private function checkMode(string $path, int $expected): void
     {
         clearstatcache(true, $path);
-        $perms = fileperms($path);
+        [$perms, $why] = self::quietly(static fn (): int|false => fileperms($path));
         if ($perms === false) {
-            throw new FinetuneExportException('Could not read the permissions of ' . $path . '.');
+            throw new FinetuneExportException('Could not read the permissions of ' . $path . $why . '.');
         }
         if (($perms & 0777) !== $expected) {
-            if (chmod($path, $expected)) {
+            [$changed] = self::quietly(static fn (): bool => chmod($path, $expected));
+            if ($changed) {
                 clearstatcache(true, $path);
-                $perms = fileperms($path);
+                [$perms] = self::quietly(static fn (): int|false => fileperms($path));
             }
             if ($perms === false || ($perms & 0777) !== $expected) {
                 $this->logger->warning('permission mismatch', [
@@ -502,5 +514,34 @@ final class Storage
     private static function inside(string $path, string $base): bool
     {
         return $path === $base || str_starts_with($path, rtrim($base, '/') . '/');
+    }
+
+    /**
+     * Runs one filesystem call with PHP warnings captured instead of
+     * emitted. The callers already turn a failed call into a typed
+     * exception; without this the same failure also reached the PHP log as
+     * an E_WARNING. Returns the call's result and the reason PHP gave
+     * (for example ": Permission denied"), or an empty string. The reason
+     * is the text after the function and path, so no full path leaks into
+     * a message shown on an admin screen.
+     *
+     * @template T
+     * @param callable(): T $call
+     * @return array{0: T, 1: string}
+     */
+    private static function quietly(callable $call): array
+    {
+        $reason = '';
+        set_error_handler(static function (int $errno, string $message) use (&$reason): bool {
+            $cut = strrpos($message, '): ');
+            $reason = ': ' . ($cut === false ? $message : substr($message, $cut + 3));
+            return true;
+        });
+        try {
+            $result = $call();
+        } finally {
+            restore_error_handler();
+        }
+        return [$result, $reason];
     }
 }
