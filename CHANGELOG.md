@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- README: the Composer install now adds the GitHub repository as a `vcs` source first, because the package is not on Packagist yet, and the zip install says which file to download and how to name the folder (#10).
+
 ## [0.1.0] - 2026-11-19
 
 ### Added

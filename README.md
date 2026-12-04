@@ -16,15 +16,18 @@ By default only published posts are exported and redaction is on. The plugin mak
 
 Requires WordPress 6.4+, PHP 8.1+ with `dom`, `json` and `mbstring`. `intl` (Unicode NFC) and `zlib` (gzip output) are optional.
 
-**Without Composer:** download the release zip, unzip it into `wp-content/plugins/finetune-export/`, activate it. The plugin loads its classes with `autoload.php`; nothing else is needed.
+**Without Composer:** download the source zip from the [latest release](https://github.com/IndianOpinion/finetune-export/releases/latest), unzip it, rename the folder (for example `finetune-export-0.1.0`) to `finetune-export` and put it in `wp-content/plugins/`. Activate it. The plugin loads its classes with `autoload.php`; nothing else is needed.
 
-**With Composer:**
+**With Composer:** the package is not on Packagist yet; the listing is pending. Until it is, add this repository to your project, then require the package:
 
 ```sh
+composer config repositories.finetune-export vcs https://github.com/IndianOpinion/finetune-export
 composer require indianopinion/finetune-export
 ```
 
-The package type is `wordpress-plugin`: with `composer/installers` in your project it lands in your plugins directory. The plugin has no runtime Composer dependencies.
+Composer reads the release tags from GitHub, so you get the same tagged versions. When the Packagist listing is live, `composer require indianopinion/finetune-export` alone will work and the repository entry can stay or go.
+
+The package type is `wordpress-plugin`: with `composer/installers` in your project it lands in your plugins directory. The plugin has no runtime Composer dependencies, so no other repository entry is needed.
 
 **As a must-use plugin:** copy the plugin folder to `wp-content/mu-plugins/finetune-export/` and copy `examples/mu-loader.php` to `wp-content/mu-plugins/finetune-export-loader.php`. The loader requires `autoload.php`, registers the plugin and runs the activation once (tables, capabilities, daily event).
 
