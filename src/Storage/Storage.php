@@ -313,7 +313,7 @@ final class Storage
         if (!is_file($path) || is_link($path)) {
             throw new FinetuneExportException('Refusing to remove ' . $name . ': it is not a regular file.');
         }
-        if (!unlink($path)) {
+        if (!self::withoutWarnings(static fn (): bool => unlink($path))) {
             throw new FinetuneExportException('Could not remove ' . $name . '.');
         }
     }
@@ -346,7 +346,7 @@ final class Storage
             throw new \InvalidArgumentException('Not a canary file name.');
         }
         $path = $this->resolve()->path . '/' . $name;
-        if (is_file($path) && !unlink($path)) {
+        if (is_file($path) && !self::withoutWarnings(static fn (): bool => unlink($path))) {
             throw new FinetuneExportException('Could not remove the canary file ' . $name . '.');
         }
     }
@@ -477,6 +477,23 @@ final class Storage
     /**
      * Resolves symbolic links on the longest existing prefix of a path.
      */
+    /**
+     * Runs a filesystem call whose failure the caller reports itself, so a
+     * failed call throws one exception instead of also raising a PHP warning
+     * (which WP_DEBUG_DISPLAY would print into an admin page or REST reply).
+     *
+     * @param callable(): bool $call
+     */
+    private static function withoutWarnings(callable $call): bool
+    {
+        set_error_handler(static fn (): bool => true);
+        try {
+            return $call();
+        } finally {
+            restore_error_handler();
+        }
+    }
+
     private static function realish(string $path): string
     {
         if ($path === '') {
