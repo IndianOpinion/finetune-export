@@ -13,6 +13,14 @@ All notable changes to this project are documented here. The format follows
 - Both are on by default, including in profiles saved before this release, and turning either off needs `finetune_export_sensitive` like every other type.
 - The two rules run after IPs and before phones, so in the list passed to the `finetune_export_redaction_rules` filter every rule from the phone rule on has moved two places. A filter that changes a rule by its position should look for the rule's class or `type()` instead.
 
+### Changed
+
+- README: the Composer install now works while the Packagist listing is pending. It adds the GitHub repository as a `vcs` source with `"no-api": true`, so no GitHub token is needed, and gives the steps that put the plugin in the site's plugins folder rather than `vendor/`: allowing and requiring `composer/installers`, and `installer-paths` when `composer.json` is not in the WordPress root. The zip install says which file to download and how to name the folder (#10).
+
+### Fixed
+
+- A failed file operation in the export directory (for example a retention removal the file system refuses) now raises only the plugin's exception, with the reason, instead of also writing a PHP warning to the log. `composer test` passes for non-root users again (#9).
+
 ## [0.1.0] - 2026-11-19
 
 ### Added
