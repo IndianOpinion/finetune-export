@@ -134,6 +134,19 @@ final class IndianIdRedactionTest extends TestCase
             // replaced whatever it is. A phone number with the country code
             // is still personal data, so losing it is harmless.
             'country-code phone that happens to pass' => ['Call 919876543216', 'Call [AADHAAR]'],
+            // Review of 5 December 2026: misses that are now caught.
+            'en dash groups, keyword' => ["Aadhaar 2345\u{2013}6789\u{2013}0123", 'Aadhaar [AADHAAR]'],
+            'en dash groups, Devanagari' => ["आधार २३४५\u{2013}६७८९\u{2013}०१२३", 'आधार [AADHAAR]'],
+            'figure dash groups, valid' => ["2345\u{2012}6789\u{2012}0124", '[AADHAAR]'],
+            'dotted groups after the keyword' => ['आधार नंबर २३४५.६७८९.०१२३', 'आधार नंबर [AADHAAR]'],
+            'a short number after it' => ['Aadhaar 2345 6789 0123 2 copies', 'Aadhaar [AADHAAR] 2 copies'],
+            'a serial number before it' => ['Sl 1 2345 6789 0124', 'Sl 1 [AADHAAR]'],
+            'keyword glued to Devanagari digits' => ['आधार२३४५६७८९०१२३', 'आधार[AADHAAR]'],
+            'keyword glued to ASCII digits' => ['Aadhaar234567890123', 'Aadhaar[AADHAAR]'],
+            'keyword followed by a sign' => ['आधार: २३४५६७८९०१२३।', 'आधार: [AADHAAR]।'],
+            'keyword with a case ending' => ['आधार-कार्ड २३४५ ६७८९ ०१२३', 'आधार-कार्ड [AADHAAR]'],
+            'unbroken years that pass, keyword' => ['Aadhaar 202320242025', 'Aadhaar [AADHAAR]'],
+            'CJK text around, valid' => ['身份证号码 2345 6789 0124', '身份证号码 [AADHAAR]'],
         ];
     }
 
@@ -172,6 +185,24 @@ final class IndianIdRedactionTest extends TestCase
             'masked card number' => ['Card XXXX XXXX XXXX 1234 declined.'],
             'masked with two digits' => ['XXXX XXXX 12'],
             'Arabic-Indic digits' => ['٢٣٤٥ ٦٧٨٩ ٠١٢٤'],
+            // Review of 5 December 2026: over-redaction that is now left alone.
+            'Hindi basis, three years' => ['इस आधार पर 2023 2024 2025 के आंकड़े देखें'],
+            'Hindi basis, years to date' => ['इस आधार पर 1990 2001 2024 तक'],
+            'Hindi basis, amount in rupees' => ['इस आधार पर कंपनी ने 2345 6789 0123 रुपये जुटाए'],
+            'Hindi basic, prefix of the keyword' => ['आधारभूत ढांचे पर 234567890123 रुपये खर्च'],
+            'Hindi based-on, prefix of the keyword' => ['आधारित 2345 6789 0123'],
+            'keyword then three years' => ['Aadhaar data for 2022 2023 2024 shows growth'],
+            'UID then three years' => ['UID 2022 2023 2024 rows'],
+            'three years after the keyword, hyphens' => ['आधार 2022-2023-2024'],
+            'Hindi rupee abbreviation, Devanagari digits' => ['रु. २३४५६७८९०१२४ का बजट'],
+            'Hindi rupee word before' => ['रुपये 234567890124 का बजट'],
+            'Bengali taka before' => ['টাকা ২৩৪৫৬৭৮৯০১২৪ খরচ'],
+            'rupees after the number' => ['Budget 234567890124 rupees approved.'],
+            'dotted groups without keyword' => ['Build २३४५.६७८९.०१२४'],
+            'short number glued after by a hyphen' => ['Ref 2345 6789 0124-5 only.'],
+            'card number with a valid tail group' => ['Card 4111 2345 6789 0124 declined.'],
+            'card number with a valid head group' => ['Card 2345 6789 0124 1111 declined.'],
+            'CJK years' => ['2023年 2024年 2025年'],
         ];
     }
 
@@ -203,6 +234,13 @@ final class IndianIdRedactionTest extends TestCase
             'long keyword' => ['Permanent Account Number ABCDE1234F', 'Permanent Account Number [PAN]'],
             'Hindi keyword' => ['पैन नंबर ABCDE1234F है', 'पैन नंबर [PAN] है'],
             'Devanagari text around' => ['संख्या ABCPE1234F है', 'संख्या [PAN] है'],
+            'spaced once, capitals, keyword' => ['PAN: ABCPE 1234F', 'PAN: [PAN]'],
+            'lower-case keyword with a colon' => ['pan: abcpe 1234 f', 'pan: [PAN]'],
+            'Pan card in title case' => ['Pan card ABCDE1234F', 'Pan card [PAN]'],
+            'PAN number in title case' => ['Pan No. abcde1234f', 'Pan No. [PAN]'],
+            'Hindi keyword, spaced lower case' => ['पैन: abcde 1234 f', 'पैन: [PAN]'],
+            'keyword glued to CJK' => ['PAN番号 ABCDE1234F', 'PAN番号 [PAN]'],
+            'en dash parts, capitals' => ["PAN ABCDE\u{2013}1234\u{2013}F", 'PAN [PAN]'],
         ];
     }
 
@@ -231,6 +269,15 @@ final class IndianIdRedactionTest extends TestCase
             'standard name' => ['ISO9001 and IS14543 certified.'],
             'keyword too far away' => ['PAN-India rollout of the new scheme continues across many states, code ABCDE1234F.'],
             'Japan is not the keyword' => ['Japan abcde1234f'],
+            // Review of 5 December 2026: over-redaction that is now left alone.
+            'month, year and a after PAN' => ['Her PAN was filed in April 2025 a year late.'],
+            'month, year and I after PAN' => ['Link your PAN with Aadhaar by March 2026 I think.'],
+            'month, year and a, lower case' => ['Link PAN and Aadhaar before march 2026 a deadline.'],
+            'place, year and A after PAN' => ['The PAN India scheme reaches Delhi 2024 A list.'],
+            'Peter Pan' => ['Peter Pan sold ABCDE1234F stamps'],
+            'pan masala' => ['pan masala brand COVID1234X'],
+            'Hindi panel is not the keyword' => ['पैनल ने ABCDE1234F कोड दिया'],
+            'Hindi panel, spaced capitals' => ['पैनल ने APRIL 2025 A रिपोर्ट दी'],
         ];
     }
 

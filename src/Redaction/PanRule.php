@@ -16,10 +16,21 @@ namespace IndianOpinion\FinetuneExport\Redaction;
  * some published lists give it for limited liability partnerships. This
  * keeps ordinary capitalised codes such as COVID1234X out.
  *
- * With a PAN keyword (PAN, Permanent Account Number, or the Hindi word)
- * within 40 characters before it, any fourth letter and any letter case
- * count, and the three parts may be split by one space or hyphen
- * (ABCDE 1234 F), because the writer has said what the number is.
+ * With a PAN keyword within 40 characters before it, any fourth letter
+ * counts, because the writer has said what the number is. The keyword is
+ * PAN in capitals; Pan or pan only when card, no, number or a colon follows;
+ * Permanent Account Number in any case; or the Hindi word पैन standing alone
+ * (पैनल, "panel", does not count). Pan or pan without those words is a weak
+ * keyword: it lets through only an unbroken match with a holder-type fourth
+ * letter in any case (pan abcpe1234f), so Peter Pan ABCDE1234F and pan masala
+ * COVID1234X stay.
+ *
+ * After the keyword, an unbroken match may be in any case (abcde1234f).
+ * Parts split by a space, hyphen, figure dash or en dash (ABCDE 1234 F,
+ * ABCDE-1234F) count in capitals. In lower or mixed case a split match counts
+ * only with the same separator twice and straight after the keyword and its
+ * label ("pan: abcde 1234 f"). This keeps a month, a year and a one-letter
+ * word ("PAN was filed in April 2025 a year late") out.
  *
  * Left alone: a match glued to other letters or digits on either side, so a
  * PAN inside a GSTIN (27ABCPE1234F1Z5) is not replaced.
@@ -28,7 +39,15 @@ final class PanRule implements RedactionRule
 {
     private const BEFORE = '(?<![\p{L}\p{N}\p{M}_])';
     private const AFTER = '(?![\p{L}\p{N}\p{M}_])';
-    private const KEYWORD = '/(?:\bPAN\b|\bpermanent\s+account\s+(?:number|no\b)|पैन)[^\n]{0,40}$/iu';
+    private const SEP = '[ \-\x{2010}-\x{2013}]';
+    /** The keyword; see the class comment. */
+    private const KEYWORD = '(?:(?<![A-Za-z0-9])(?:PAN|[Pp]an(?=\s*(?::|(?i:card|no\b|number|num\b))))(?![A-Za-z])'
+        . '|(?<![A-Za-z])(?i:permanent\s+account\s+(?:number|no\b))'
+        . '|(?<![\p{L}\p{M}])पैन(?![\p{L}\p{M}]))';
+    /** Pan or pan alone; see the class comment. */
+    private const WEAK_KEYWORD = '(?<![A-Za-z0-9])(?i:pan)(?![A-Za-z])';
+    /** What may sit between the keyword and a lower-case split match. */
+    private const LABEL = '(?:[\s:.\-#]|(?i:card|number|num|no|is)(?![A-Za-z])|(?:का|नंबर|संख्या|कार्ड|है)(?![\p{L}\p{M}]))*';
 
     public function type(): string
     {
@@ -40,14 +59,14 @@ final class PanRule implements RedactionRule
         $strict = '/' . self::BEFORE . '[A-Z]{3}[ABCEFGHJLPT][A-Z][0-9]{4}[A-Z]' . self::AFTER . '/u';
         $text = Redactor::replaceCallback($strict, static fn (array $m): string => $context->placeholder('pan'), $text);
 
-        $loose = '/' . self::BEFORE . '[A-Za-z]{5}[ \-]?[0-9]{4}[ \-]?[A-Za-z]' . self::AFTER . '/u';
+        $sep = self::SEP;
+        $loose = '/' . self::BEFORE . '([A-Za-z]{5})(' . $sep . '?)[0-9]{4}(' . $sep . '?)([A-Za-z])' . self::AFTER . '/u';
         // One pass with offsets, so the run stays linear in the text length.
         $text = preg_replace_callback(
             $loose,
             static function (array $m) use ($text, $context): string {
-                [$candidate, $offset] = $m[0];
-                $lead = Redactor::lead($text, $offset);
-                return preg_match(self::KEYWORD, $lead) === 1 ? $context->placeholder('pan') : $candidate;
+                $lead = Redactor::lead($text, $m[0][1]);
+                return self::counts($m, $lead) ? $context->placeholder('pan') : $m[0][0];
             },
             $text,
             -1,
@@ -58,5 +77,28 @@ final class PanRule implements RedactionRule
             throw new \IndianOpinion\FinetuneExport\RegexLimitExceeded('PAN pattern failed: ' . preg_last_error_msg());
         }
         return new RedactionResult($text);
+    }
+
+    /**
+     * Whether a loose match counts, given the text before it.
+     *
+     * @param array<int, array{string, int}> $m Groups: letters, separator, separator, last letter.
+     */
+    private static function counts(array $m, string $lead): bool
+    {
+        [$letters, $first, $second, $last] = [$m[1][0], $m[2][0], $m[3][0], $m[4][0]];
+        if (preg_match('/' . self::KEYWORD . '[^\n]{0,40}$/u', $lead) !== 1) {
+            return $first === '' && $second === ''
+                && str_contains('ABCEFGHJLPT', strtoupper($letters[3]))
+                && preg_match('/' . self::WEAK_KEYWORD . '[^\n]{0,40}$/u', $lead) === 1;
+        }
+        if ($first === '' && $second === '') {
+            return true;
+        }
+        if (ctype_upper($letters) && ctype_upper($last)) {
+            return true;
+        }
+        return $first !== '' && $first === $second
+            && preg_match('/' . self::KEYWORD . self::LABEL . '$/uD', $lead) === 1;
     }
 }

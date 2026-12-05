@@ -8,9 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Redaction of Aadhaar numbers (`[AADHAAR]`): 12 digits, unbroken or 4-4-4, in ASCII or Indic-script digits, confirmed by the Verhoeff check digit or an Aadhaar keyword before the number; masked forms too (#12).
-- Redaction of PAN numbers (`[PAN]`): capitals with a valid holder-type letter, or any case and spacing after a PAN keyword (#13).
+- Redaction of Aadhaar numbers (`[AADHAAR]`): 12 digits, unbroken or 4-4-4, in ASCII or Indic-script digits, confirmed by the Verhoeff check digit or an Aadhaar keyword before the number; masked forms too. Lists of years and rupee amounts are left alone, and the Hindi `आधार पर` ("on the basis of") is not taken as the keyword (#12).
+- Redaction of PAN numbers (`[PAN]`): capitals with a valid holder-type letter, or after a PAN keyword an unbroken PAN in any case or a split one in capitals. The keyword `PAN` is case-sensitive, so "Peter Pan" and "pan masala" do not trigger it (#13).
 - Both are on by default, including in profiles saved before this release, and turning either off needs `finetune_export_sensitive` like every other type.
+- The two rules run after IPs and before phones, so in the list passed to the `finetune_export_redaction_rules` filter every rule from the phone rule on has moved two places. A filter that changes a rule by its position should look for the rule's class or `type()` instead.
 
 ## [0.1.0] - 2026-11-19
 
