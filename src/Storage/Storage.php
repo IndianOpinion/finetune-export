@@ -204,7 +204,7 @@ final class Storage
     {
         clearstatcache(true, $this->path($name));
         $path = $this->path($name);
-        [$size, $why] = self::quietly(static fn (): int|false => filesize($path));
+        [$size, $why] = self::quietly(static fn (): int|false => filesize($path), $path);
         if ($size === false) {
             throw new FinetuneExportException('Could not read the size of ' . $name . $why . '.');
         }
@@ -228,9 +228,10 @@ final class Storage
             throw new FinetuneExportException('Could not open ' . $name . ' for writing' . $why . '.');
         }
         $this->checkMode($path, 0600);
-        if (!ftruncate($handle, $offset) || fseek($handle, $offset) !== 0) {
+        [$moved, $why] = self::quietly(static fn (): bool => ftruncate($handle, $offset) && fseek($handle, $offset) === 0);
+        if (!$moved) {
             fclose($handle);
-            throw new FinetuneExportException('Could not move to the last good offset in ' . $name . '.');
+            throw new FinetuneExportException('Could not move to the last good offset in ' . $name . $why . '.');
         }
         return $handle;
     }
@@ -245,14 +246,16 @@ final class Storage
         $length = strlen($data);
         $written = 0;
         while ($written < $length) {
-            $n = fwrite($handle, substr($data, $written));
+            $chunk = substr($data, $written);
+            [$n, $why] = self::quietly(static fn (): int|false => fwrite($handle, $chunk));
             if ($n === false || $n === 0) {
-                throw new FinetuneExportException('Writing the export file failed.');
+                throw new FinetuneExportException('Writing the export file failed' . $why . '.');
             }
             $written += $n;
         }
-        if (!fflush($handle)) {
-            throw new FinetuneExportException('Flushing the export file failed.');
+        [$flushed, $why] = self::quietly(static fn (): bool => fflush($handle));
+        if (!$flushed) {
+            throw new FinetuneExportException('Flushing the export file failed' . $why . '.');
         }
         $position = ftell($handle);
         if ($position === false) {
@@ -446,7 +449,7 @@ final class Storage
     private function checkMode(string $path, int $expected): void
     {
         clearstatcache(true, $path);
-        [$perms, $why] = self::quietly(static fn (): int|false => fileperms($path));
+        [$perms, $why] = self::quietly(static fn (): int|false => fileperms($path), $path);
         if ($perms === false) {
             throw new FinetuneExportException('Could not read the permissions of ' . $path . $why . '.');
         }
@@ -523,18 +526,26 @@ final class Storage
      * an E_WARNING. Returns the call's result and the reason PHP gave
      * (for example ": Permission denied"), or an empty string. The reason
      * is the text after the function and path, so no full path leaks into
-     * a message shown on an admin screen.
+     * a message shown on an admin screen. Where PHP puts the path after the
+     * colon ("stat failed for /full/path"), each path given is cut to its
+     * file name. Every level is captured, deprecations included, and only
+     * the last message is kept; for the calls used here that is the one
+     * that names the cause.
      *
      * @template T
      * @param callable(): T $call
      * @return array{0: T, 1: string}
      */
-    private static function quietly(callable $call): array
+    private static function quietly(callable $call, string ...$paths): array
     {
         $reason = '';
-        set_error_handler(static function (int $errno, string $message) use (&$reason): bool {
+        set_error_handler(static function (int $errno, string $message) use (&$reason, $paths): bool {
             $cut = strrpos($message, '): ');
-            $reason = ': ' . ($cut === false ? $message : substr($message, $cut + 3));
+            $text = $cut === false ? $message : substr($message, $cut + 3);
+            foreach ($paths as $path) {
+                $text = str_replace($path, basename($path), $text);
+            }
+            $reason = ': ' . $text;
             return true;
         });
         try {

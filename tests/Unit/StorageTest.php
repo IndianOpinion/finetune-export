@@ -210,6 +210,23 @@ final class StorageTest extends TestCase
         $storage->finalise($part, $final);
     }
 
+    /**
+     * PHP puts the path after the colon for a failed stat ("filesize(): stat
+     * failed for /full/path"); the message keeps the file name only.
+     */
+    public function testFailedSizeKeepsTheFullPathOut(): void
+    {
+        $storage = $this->storage();
+        $storage->ensure();
+        $name = Storage::fileName(1, Storage::newRandom(), 'train', false, false);
+        try {
+            $storage->size($name);
+            self::fail('Expected FinetuneExportException');
+        } catch (FinetuneExportException $e) {
+            self::assertSame('Could not read the size of ' . $name . ': stat failed for ' . $name . '.', $e->getMessage());
+        }
+    }
+
     /** A removal the file system refuses throws without a PHP warning (issue #9). */
     public function testRefusedRemovalThrowsWithoutWarning(): void
     {
