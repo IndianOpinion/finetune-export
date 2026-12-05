@@ -138,6 +138,13 @@ profile --> WpContentSource.nextIds (ascending, batch) --> Pipeline.process(id)
 - **Shortcodes.** By default any lowercase `[tag]` is stripped, which also
   catches tags left by inactive plugins; the filter
   `finetune_export_strip_unknown_shortcodes` limits it to registered tags.
+- **Void elements and libxml2.** `embed`, `source` and `track` are void in
+  HTML. libxml2 2.14 and later parse them as void; older versions nest the
+  following content inside them. They are taken out of the HTML before
+  parsing so the output does not depend on the libxml2 version: text from a
+  start tag to its explicit end tag goes with it, and a start tag with no
+  end tag is only the tag. `wbr` and `keygen` differ the same way but are
+  not removed, and their text renders the same on both.
 - **Cleaning failures.** A PCRE limit in cleaning is treated like one in
   redaction: the record is skipped as `redaction_error`.
 - **Download order.** Malformed 404, foreign Origin 404, anonymous 401, no

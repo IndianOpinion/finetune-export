@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Cleaning gives the same output on every libxml2 version for `embed`, `source` and `track`. On libxml2 2.14 and later, text written between `<embed>` and `</embed>` was kept in the export; it is now removed, as it was on older versions. On older libxml2, everything after an `<embed>`, `<source>` or `<track>` with no end tag, up to the end of the enclosing element, was dropped; that text is now kept, as on newer versions and in a browser.
+
 ## [0.1.0] - 2026-11-19
 
 ### Added
