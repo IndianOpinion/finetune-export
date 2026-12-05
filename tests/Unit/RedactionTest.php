@@ -165,6 +165,37 @@ final class RedactionTest extends TestCase
         ];
     }
 
+    /**
+     * India's code 91 written without the + (QA review of 5 December 2026):
+     * twelve digits count only as 91 and a mobile number.
+     */
+    #[DataProvider('phonesWithBareCountryCode')]
+    public function testBareIndiaCountryCode(string $text, string $expected): void
+    {
+        $result = $this->redact($text, [new PhoneRule()]);
+        self::assertSame($expected, $result->text);
+        self::assertSame($expected === $text ? [] : ['phone' => 1], $result->counts);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function phonesWithBareCountryCode(): array
+    {
+        return [
+            'unbroken' => ['Call 919876543210 now', 'Call [PHONE] now'],
+            'spaced 2-5-5' => ['Call 91 98765 43210 now', 'Call [PHONE] now'],
+            'hyphen after 91' => ['Call 91-9876543210 now', 'Call [PHONE] now'],
+            'devanagari unbroken' => ['मोबाइल ९१९८७६५४३२१० पर कॉल करें', 'मोबाइल [PHONE] पर कॉल करें'],
+            'devanagari spaced' => ['मोबाइल ९१ ९८७६५ ४३२१० पर', 'मोबाइल [PHONE] पर'],
+            'CJK text around' => ['电话 919876543210 联系', '电话 [PHONE] 联系'],
+            // Left alone.
+            'not a mobile after 91' => ['Ref 912345678901 filed', 'Ref 912345678901 filed'],
+            'other prefix' => ['Order 929876543210 shipped', 'Order 929876543210 shipped'],
+            'Aadhaar-style groups of four' => ['ID 9198 7654 3216 issued', 'ID 9198 7654 3216 issued'],
+            'rupee amount' => ['It cost Rs 919876543210.', 'It cost Rs 919876543210.'],
+            'rupee sign, devanagari digits' => ['बजट ₹ ९१९८७६५४३२१० मंज़ूर', 'बजट ₹ ९१९८७६५४३२१० मंज़ूर'],
+        ];
+    }
+
     /** Test 35. */
     public function testUrls(): void
     {

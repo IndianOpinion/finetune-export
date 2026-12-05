@@ -7,7 +7,8 @@ namespace IndianOpinion\FinetuneExport\Redaction;
 /**
  * Case 39: international numbers (a leading + and 8 to 15 digits) and
  * national numbers of 10 or 11 digits with space, dot, hyphen or bracket
- * separators. Years, dates, times, money with a currency sign, percentages,
+ * separators. Twelve digits count only as India's code 91 written without
+ * the + and then a mobile number (919876543210, 91 98765 43210). Years, dates, times, money with a currency sign, percentages,
  * ISBN and DOI forms are left alone.
  *
  * Digits may be ASCII or any of the Indic digit sets that AadhaarRule
@@ -96,7 +97,13 @@ final class PhoneRule implements RedactionRule
     private function looksLikePhone(string $candidate, string $before): bool
     {
         $digits = strlen((string) preg_replace('/\D/', '', $candidate));
-        if ($digits < 10 || $digits > 11) {
+        // Twelve digits only as India's country code without the +, then a
+        // mobile number: 919876543210, 91 98765 43210, 91-9876543210. Groups
+        // of four (9123 4567 8901) are left to the Aadhaar rule.
+        if ($digits === 12 && preg_match('/^91[ \-]?[6-9]\d{4}[ \-]?\d{5}$/', trim($candidate)) !== 1) {
+            return false;
+        }
+        if ($digits < 10 || $digits > 12) {
             return false;
         }
         if (preg_match(self::CURRENCY, $before) === 1 || preg_match(self::IDENTIFIER, $before) === 1) {
