@@ -95,6 +95,20 @@ final class Redactor
     }
 
     /**
+     * Up to $bytes bytes of $text before $offset, starting on a whole UTF-8
+     * character, for rules that look at the words before a match. Constant
+     * time, unlike mb_strcut on a long text.
+     */
+    public static function lead(string $text, int $offset, int $bytes = 200): string
+    {
+        $start = max(0, $offset - $bytes);
+        while ($start < $offset && (ord($text[$start]) & 0xC0) === 0x80) {
+            $start++;
+        }
+        return substr($text, $start, $offset - $start);
+    }
+
+    /**
      * preg_replace_callback that raises RegexLimitExceeded on failure, for rules.
      *
      * @param callable(array<int|string, string>): string $callback

@@ -147,6 +147,7 @@ If the directory is inside the web root (acknowledged), a **self-check** on save
 - No multi-turn chat records in 0.1.0.
 - Downloads have no byte ranges or resume.
 - Tested up to 200,000 posts in design; the user list for redaction is capped at 50,000 names.
+- **Phone numbers** are matched in ASCII digits and in Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada and Malayalam digits, mixed or not. Arabic-Indic and full-width digits (`０３-１２３４-５６７８`) are not matched and stay in the export. A national number has 10 or 11 digits; 12 digits count only as India's code `91` without the plus followed by a mobile number (`919876543210`, `91 98765 43210`). `0091` and other country codes without a plus are missed.
 
 ## Uninstall
 
