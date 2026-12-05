@@ -6,10 +6,6 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-### Fixed
-
-- A failed removal of an export file or canary (retention, operator delete) no longer raises a PHP warning next to the recorded `removal_failed` state, so it cannot print into an admin page or REST reply when `WP_DEBUG_DISPLAY` is on.
-
 ## [0.1.0] - 2026-11-19
 
 ### Added
