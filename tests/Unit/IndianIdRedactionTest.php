@@ -241,6 +241,16 @@ final class IndianIdRedactionTest extends TestCase
             'Hindi keyword, spaced lower case' => ['पैन: abcde 1234 f', 'पैन: [PAN]'],
             'keyword glued to CJK' => ['PAN番号 ABCDE1234F', 'PAN番号 [PAN]'],
             'en dash parts, capitals' => ["PAN ABCDE\u{2013}1234\u{2013}F", 'PAN [PAN]'],
+            // QA review of 5 December 2026: characters 3 to 12 of a GSTIN are
+            // the PAN, so the whole GSTIN goes.
+            'GSTIN' => ['GSTIN 27ABCPE1234F1Z5 on the bill.', 'GSTIN [PAN] on the bill.'],
+            'GSTIN in lower case' => ['gstin: 27abcpe1234f1z5', 'gstin: [PAN]'],
+            'two GSTINs' => ['Seller 29AAACZ9999K1ZX, buyer 07AAAFQ1111Z2Z9.', 'Seller [PAN], buyer [PAN].'],
+            'GSTIN with a wrong check character' => ['GSTIN 27ABCPE1234F1Z0 here', 'GSTIN [PAN] here'],
+            'GSTIN spaced around the PAN' => ['GSTIN 27 ABCPE1234F 1Z5', 'GSTIN 27 [PAN] 1Z5'],
+            'GSTIN in Devanagari text' => ['जीएसटी नंबर: 27ABCPE1234F1Z5।', 'जीएसटी नंबर: [PAN]।'],
+            'GSTIN glued to CJK' => ['税号27ABCPE1234F1Z5', '税号[PAN]'],
+            'GSTIN after a full-width colon' => ['GST番号：27ABCPE1234F1Z5', 'GST番号：[PAN]'],
         ];
     }
 
@@ -258,7 +268,14 @@ final class IndianIdRedactionTest extends TestCase
             'capitalised word and digits' => ['The COVID1234X batch.'],
             'lower case, no keyword' => ['token abcpe1234f here'],
             'spaced, no keyword' => ['Ref ABCPE 1234 F here'],
-            'inside a GSTIN' => ['GSTIN 27ABCPE1234F1Z5 on the bill.'],
+            // QA review of 5 December 2026: GSTIN-shaped codes that are not
+            // a GSTIN carrying a PAN stay.
+            'GSTIN shape, fourth letter not a holder type' => ['Batch 12ABCDE1234F1Z5 shipped'],
+            'GSTIN shape glued to a letter' => ['Code 27ABCPE1234F1Z5X printed'],
+            'GSTIN shape without the Z' => ['Part 27ABCPE1234F1A5 here'],
+            'GSTIN shape with entity number 0' => ['Part 27ABCPE1234F0Z5 here'],
+            'GSTIN shape in mixed case' => ['Mixed 27AbCPE1234F1Z5 case'],
+            'UN body UIN' => ['UIN 9917UNO00001OSS for a UN body'],
             'five digits' => ['ABCPE12345F'],
             'three digits' => ['ABCPE123F'],
             'no final letter' => ['ABCPE1234'],

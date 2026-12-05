@@ -32,8 +32,17 @@ namespace IndianOpinion\FinetuneExport\Redaction;
  * label ("pan: abcde 1234 f"). This keeps a month, a year and a one-letter
  * word ("PAN was filed in April 2025 a year late") out.
  *
- * Left alone: a match glued to other letters or digits on either side, so a
- * PAN inside a GSTIN (27ABCPE1234F1Z5) is not replaced.
+ * A GSTIN (two-digit state code, the holder's PAN, entity number, Z, check
+ * character: 27ABCPE1234F1Z5) is replaced whole with the PAN placeholder,
+ * because characters 3 to 12 are the PAN and leaving it whole exports the
+ * PAN in readable form. The PAN part must have a holder-type fourth letter,
+ * the GSTIN must be all capitals or all lower case, and only ASCII letters,
+ * digits and _ count as glued on either side, so a GSTIN written straight
+ * after Devanagari or CJK text (税号27ABCPE1234F1Z5) is still replaced. The
+ * check character is not verified: a GSTIN with a typo still shows the PAN.
+ *
+ * Left alone: a PAN-shaped match glued to other letters or digits on either
+ * side (XABCPE1234F, ABCPE1234FG), other than a whole GSTIN.
  */
 final class PanRule implements RedactionRule
 {
@@ -44,6 +53,9 @@ final class PanRule implements RedactionRule
     private const KEYWORD = '(?:(?<![A-Za-z0-9])(?:PAN|[Pp]an(?=\s*(?::|(?i:card|no\b|number|num\b))))(?![A-Za-z])'
         . '|(?<![A-Za-z])(?i:permanent\s+account\s+(?:number|no\b))'
         . '|(?<![\p{L}\p{M}])पैन(?![\p{L}\p{M}]))';
+    /** A GSTIN; see the class comment. */
+    private const GSTIN = '/(?<![A-Za-z0-9_])(?:[0-9]{2}[A-Z]{3}[ABCEFGHJLPT][A-Z][0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]'
+        . '|[0-9]{2}[a-z]{3}[abcefghjlpt][a-z][0-9]{4}[a-z][1-9a-z]z[0-9a-z])(?![A-Za-z0-9_])/u';
     /** Pan or pan alone; see the class comment. */
     private const WEAK_KEYWORD = '(?<![A-Za-z0-9])(?i:pan)(?![A-Za-z])';
     /** What may sit between the keyword and a lower-case split match. */
@@ -56,6 +68,7 @@ final class PanRule implements RedactionRule
 
     public function apply(string $text, RedactionContext $context): RedactionResult
     {
+        $text = Redactor::replaceCallback(self::GSTIN, static fn (array $m): string => $context->placeholder('pan'), $text);
         $strict = '/' . self::BEFORE . '[A-Z]{3}[ABCEFGHJLPT][A-Z][0-9]{4}[A-Z]' . self::AFTER . '/u';
         $text = Redactor::replaceCallback($strict, static fn (array $m): string => $context->placeholder('pan'), $text);
 
