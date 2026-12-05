@@ -16,15 +16,28 @@ By default only published posts are exported and redaction is on. The plugin mak
 
 Requires WordPress 6.4+, PHP 8.1+ with `dom`, `json` and `mbstring`. `intl` (Unicode NFC) and `zlib` (gzip output) are optional.
 
-**Without Composer:** download the release zip, unzip it into `wp-content/plugins/finetune-export/`, activate it. The plugin loads its classes with `autoload.php`; nothing else is needed.
+**Without Composer:** download the source zip from the [latest release](https://github.com/IndianOpinion/finetune-export/releases/latest), unzip it, rename the folder (for example `finetune-export-0.1.0`) to `finetune-export` and put it in `wp-content/plugins/`. Activate it. The plugin loads its classes with `autoload.php`; nothing else is needed.
 
-**With Composer:**
+**With Composer:** the package is not on Packagist yet (the listing is pending), so tell Composer where it lives first. The package type is `wordpress-plugin`, and Composer puts such a package in `vendor/`, where WordPress never loads it, unless the project uses [`composer/installers`](https://github.com/composer/installers). This package does not pull that in, so the project has to. Run these where your `composer.json` is (run `composer init` first if there is none):
 
 ```sh
+composer config repositories.finetune-export '{"type": "vcs", "url": "https://github.com/IndianOpinion/finetune-export", "no-api": true}'
+composer config allow-plugins.composer/installers true
+composer require composer/installers
 composer require indianopinion/finetune-export
 ```
 
-The package type is `wordpress-plugin`: with `composer/installers` in your project it lands in your plugins directory. The plugin has no runtime Composer dependencies.
+- `allow-plugins`: `composer/installers` is a Composer plugin, and Composer 2.2 and later refuse to run a plugin that `allow-plugins` does not list. Without that line, `composer require composer/installers` stops with "blocked by your allow-plugins config" when it cannot ask (CI, scripts, `--no-interaction`).
+- Where the plugin lands: `composer/installers` puts it in `wp-content/plugins/finetune-export/` relative to `composer.json`. That is your site's plugins folder only when `composer.json` sits in the WordPress root (next to `wp-config.php`). If it sits elsewhere, say where the plugins folder is **before** requiring the plugin, with the path relative to `composer.json`, for example for WordPress in `web/`:
+
+  ```sh
+  composer config --json extra.installer-paths '{"web/wp-content/plugins/{$name}/": ["type:wordpress-plugin"]}'
+  ```
+
+  Bedrock and similar projects already set `installer-paths` and allow the plugin, so there only the first and last commands are needed.
+- `"no-api": true` makes Composer read the repository with git over HTTPS instead of the GitHub API. A plain `vcs` entry reads every branch and tag through the API, which allows anonymous callers 60 requests an hour, so it often fails without a GitHub token on shared machines and CI runners. With `no-api`, no token is needed, but the machine running Composer needs `git`.
+
+Then activate the plugin as usual. It has no runtime Composer dependencies and loads its classes with `autoload.php`, so no other repository entry is needed. When the Packagist listing is live, the `repositories` entry can go.
 
 **As a must-use plugin:** copy the plugin folder to `wp-content/mu-plugins/finetune-export/` and copy `examples/mu-loader.php` to `wp-content/mu-plugins/finetune-export-loader.php`. The loader requires `autoload.php`, registers the plugin and runs the activation once (tables, capabilities, daily event).
 
@@ -81,8 +94,8 @@ Profile settings (Profiles tab, or `wp finetune-export profiles import`):
 | Shape | `chat` | `chat`, `prompt_completion`, `text` |
 | Templates | `Write an article with the headline: {title}` and `{body}` | Generic; replace them |
 | Include metadata | off | Adds post id, permalink, date |
-| Redaction, each type | on | url, email, ip, phone, address, name. Turning one off needs `finetune_export_sensitive` |
-| Placeholders | `[NAME]`, `[EMAIL]`, `[PHONE]`, `[ADDRESS]`, `[POSTCODE]`, `[IP]` | |
+| Redaction, each type | on | url, email, ip, aadhaar, pan, phone, address, name. Turning one off needs `finetune_export_sensitive` |
+| Placeholders | `[NAME]`, `[EMAIL]`, `[PHONE]`, `[ADDRESS]`, `[POSTCODE]`, `[IP]`, `[AADHAAR]`, `[PAN]` | |
 | Name sources | users, my list, honorifics, filter | Users include display, first, last, nick names and logins |
 | Allowlist | empty | Names and phrases never replaced |
 | Consistent pseudonyms | off | `[NAME_1]`, `[NAME_2]` per record |
@@ -128,7 +141,7 @@ REST: `GET|HEAD /wp-json/finetune-export/v1/download/<token>`, `POST /finetune-e
 
 1. **Select.** Posts are read in ascending id order through `get_posts`, in batches. Every narrowing rule that drops a post counts a reason (`out_of_range`, `excluded_term`, `excluded_author`, `too_short`, `too_long`, `opted_out`, `opted_out_category`, `duplicate`, and so on). Revisions, attachments, trash and autosaves are never selected.
 2. **Clean.** Block comments and shortcode tags go, enclosed shortcode text stays, scripts, iframes, forms and similar elements go with their content, entities are decoded, whitespace and invisible characters are normalised.
-3. **Fill templates, then redact** in a fixed order: URLs, emails, IPs, phones, addresses and postcodes, names. Placeholders are protected markers, so a later rule never matches an earlier placeholder.
+3. **Fill templates, then redact** in a fixed order: URLs, emails, IPs, Aadhaar numbers, PAN numbers, phones, addresses and postcodes, names. Placeholders are protected markers, so a later rule never matches an earlier placeholder.
 4. **Estimate** tokens locally (see below), apply the token limit, encode one JSON object per line.
 5. **Write** batch by batch to a `.part` file (0600) in the protected directory (0700, with deny files). On completion it is renamed. A dead batch is cut back to the last good offset and resumed.
 6. **Download** through a signed link: 83 characters, no file extension, HMAC-SHA256 over job, user, expiry and a nonce, keyed by the site salts and a per-site secret. Anonymous requests get 401 before any lookup; every other refusal, including an expired link, is the same 404.
@@ -142,11 +155,15 @@ If the directory is inside the web root (acknowledged), a **self-check** on save
 ## Limitations
 
 - Redaction is lists and patterns. It misses names not on a list and not after an honorific, unusual address and phone formats, and personal data in images. It also replaces some text that is not personal. Review the preview and the redaction report.
+- **Aadhaar numbers** are caught as 12 digits, unbroken or in 4-4-4 groups with the same separator twice (space, no-break or thin space, hyphen, figure dash or en dash), in ASCII or Indic-script digits (Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam), when the first digit is 2 to 9 and the Verhoeff check digit is right, or when the word Aadhaar (or Aadhar, UID, UIDAI, or the word in an Indic script) is within 40 characters before the number. After the keyword, dotted groups count and the number may touch the keyword (`आधार२३४५...`). The Indic word must stand alone, so `आधारभूत` ("basic") does not count, and the Hindi phrase `आधार पर` ("on the basis of") does not count. A short number next to it (a serial number, "2 copies") does not stop it. Masked forms such as `XXXX XXXX 1234` are replaced too. Left alone: three years in groups (`2022 2023 2024`, even after the keyword), a number after a currency sign or word (`₹`, `Rs.`, `रु.`, `रुपये`, `টাকা`) or followed by a rupee or taka word, and a number next to another group of four or more digits. Missed: a mistyped number with no keyword before it, other groupings (`2345 67890123`), an em dash between groups, numbers glued to letters other than the keyword, a number after the Hindi `आधार पर` that fails the check, and the 16-digit Virtual ID. About one in ten unrelated 12-digit numbers that start with 2 to 9 passes the check and is replaced, in any script or language, for example an unbroken phone number with its country code or a 12-digit amount.
+- **PAN numbers** are caught as five letters, four digits and one letter, in capitals, with a fourth letter that is a holder type (P, C, H, F, A, T, B, L, J, G or E). After a PAN keyword within 40 characters before it, any fourth letter counts: an unbroken PAN in any case, or one split by a space, hyphen or en dash in capitals (`ABCDE 1234 F`). A lower-case split PAN counts only straight after the keyword (`pan: abcde 1234 f`). The keyword is `PAN` in capitals, `Pan` or `pan` followed by card, no, number or a colon, Permanent Account Number in any case, or `पैन` as a word (not `पैनल`). `Pan` or `pan` alone only lets through an unbroken PAN with a holder-type fourth letter, so "Peter Pan" and "pan masala" do not trigger it. Missed: a lower-case or split PAN with no keyword before it, a lower-case split PAN with words between it and the keyword, full-width letters and digits, and an em dash between the parts. A GSTIN (`27ABCPE1234F1Z5`) is replaced whole with `[PAN]`, because characters 3 to 12 of a GSTIN are the holder's PAN: two digits, the PAN with a holder-type fourth letter, an entity number from 1 to Z, `Z`, and a check character, all in capitals or all in lower case. The check character is not verified, so a GSTIN with a typo is replaced too. A GSTIN in mixed case, or glued to other Latin letters or digits, is missed; one written straight after Devanagari or CJK text is replaced. Capitalised product or batch codes of the same shape are replaced, and after a PAN keyword so is any capitalised code of that shape, such as `APRIL 2025 A` in shouted text.
+- Other Indian identity numbers (voter ID, driving licence, passport, UPI IDs) have no rule.
 - Single-word names from site users need 4 or more letters, a capital, and not to start a sentence; this trades recall for fewer false hits.
 - The token estimate is advisory.
 - No multi-turn chat records in 0.1.0.
 - Downloads have no byte ranges or resume.
 - Tested up to 200,000 posts in design; the user list for redaction is capped at 50,000 names.
+- **Phone numbers** are matched in ASCII digits and in Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada and Malayalam digits, mixed or not. Arabic-Indic and full-width digits (`０３-１２３４-５６７８`) are not matched and stay in the export. A national number has 10 or 11 digits; 12 digits count only as India's code `91` without the plus followed by a mobile number (`919876543210`, `91 98765 43210`). `0091` and other country codes without a plus are missed.
 
 ## Uninstall
 

@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.1', '8.2', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: dom, json, mbstring, intl, zlib
+          coverage: none
+      - name: Versions
+        run: php -r 'echo PHP_VERSION, " libxml ", LIBXML_DOTTED_VERSION, PHP_EOL;'
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - name: Lint
+        run: find src tests tools examples -name '*.php' -print0 | xargs -0 -n1 php -l > /dev/null
+      - name: PHPCS
+        run: vendor/bin/phpcs
+      - name: PHPStan
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+      - name: PHPUnit
+        run: vendor/bin/phpunit

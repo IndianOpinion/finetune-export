@@ -112,6 +112,90 @@ final class RedactionTest extends TestCase
         ];
     }
 
+    /** Phone numbers written in Indic digits are redacted like ASCII ones. */
+    #[DataProvider('indicPhones')]
+    public function testIndicDigitPhones(string $text, string $expected): void
+    {
+        $result = $this->redact($text, [new PhoneRule()]);
+        self::assertSame($expected, $result->text);
+        self::assertSame(['phone' => 1], $result->counts);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function indicPhones(): array
+    {
+        return [
+            'devanagari plain' => ['मोबाइल ९८७६५४३२१० पर कॉल करें', 'मोबाइल [PHONE] पर कॉल करें'],
+            'devanagari international' => ['फ़ोन +९१ ९८७६५ ४३२१० पर', 'फ़ोन [PHONE] पर'],
+            'devanagari hyphens' => ['संपर्क ०२२-२४९८-७६५४ पर', 'संपर्क [PHONE] पर'],
+            'mixed scripts' => ['मोबाइल 98765 ४३२१० पर', 'मोबाइल [PHONE] पर'],
+            'bengali' => ['ফোন ৯৮৭৬৫৪৩২১০ নম্বরে', 'ফোন [PHONE] নম্বরে'],
+            'gurmukhi' => ['ਫ਼ੋਨ ੯੮੭੬੫੪੩੨੧੦', 'ਫ਼ੋਨ [PHONE]'],
+            'gujarati' => ['ફોન ૯૮૭૬૫૪૩૨૧૦', 'ફોન [PHONE]'],
+            'odia' => ['ଫୋନ ୯୮୭୬୫୪୩୨୧୦', 'ଫୋନ [PHONE]'],
+            'tamil' => ['தொலைபேசி ௯௮௭௬௫௪௩௨௧௦', 'தொலைபேசி [PHONE]'],
+            'telugu' => ['ఫోన్ ౯౮౭౬౫౪౩౨౧౦', 'ఫోన్ [PHONE]'],
+            'kannada' => ['ಫೋನ್ ೯೮೭೬೫೪೩೨೧೦', 'ಫೋನ್ [PHONE]'],
+            'malayalam' => ['ഫോൺ ൯൮൭൬൫൪൩൨൧൦', 'ഫോൺ [PHONE]'],
+        ];
+    }
+
+    /** The year, date, money and identifier guards hold for Indic digits and Indic text. */
+    #[DataProvider('indicNotPhones')]
+    public function testIndicNotPhones(string $text): void
+    {
+        self::assertSame($text, $this->redact($text, [new PhoneRule()])->text);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function indicNotPhones(): array
+    {
+        return [
+            'years' => ['वर्ष २०२२ २०२३ २०२४ में'],
+            'dates' => ['दिनांक २०२४-०१-१५ और १५.०१.२०२४ को'],
+            'rupee sign' => ['बजट ₹ ९८७६५४३२१० मंज़ूर'],
+            'rupee abbreviation' => ['बजट रु. ९८७६५४३२१० मंज़ूर'],
+            'taka sign' => ['৳ ৯৮৭৬৫৪৩২১০'],
+            'isbn' => ['पुस्तक ISBN ०-३०६-४०६१५-२ देखें'],
+            // The look-behind window used to start inside a character here,
+            // so the rupee sign was missed and the amount became [PHONE].
+            'rupee sign after hindi word, ascii digits' => ['स्वीकृत ₹ 4500000000'],
+            'fullwidth digits are not covered' => ['電話 ０３-１２３４-５６７８ まで'],
+            'arabic-indic digits are not covered' => ['هاتف ٩٨٧٦٥٤٣٢١٠'],
+        ];
+    }
+
+    /**
+     * India's code 91 written without the + (QA review of 5 December 2026):
+     * twelve digits count only as 91 and a mobile number.
+     */
+    #[DataProvider('phonesWithBareCountryCode')]
+    public function testBareIndiaCountryCode(string $text, string $expected): void
+    {
+        $result = $this->redact($text, [new PhoneRule()]);
+        self::assertSame($expected, $result->text);
+        self::assertSame($expected === $text ? [] : ['phone' => 1], $result->counts);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function phonesWithBareCountryCode(): array
+    {
+        return [
+            'unbroken' => ['Call 919876543210 now', 'Call [PHONE] now'],
+            'spaced 2-5-5' => ['Call 91 98765 43210 now', 'Call [PHONE] now'],
+            'hyphen after 91' => ['Call 91-9876543210 now', 'Call [PHONE] now'],
+            'devanagari unbroken' => ['मोबाइल ९१९८७६५४३२१० पर कॉल करें', 'मोबाइल [PHONE] पर कॉल करें'],
+            'devanagari spaced' => ['मोबाइल ९१ ९८७६५ ४३२१० पर', 'मोबाइल [PHONE] पर'],
+            'CJK text around' => ['电话 919876543210 联系', '电话 [PHONE] 联系'],
+            // Left alone.
+            'not a mobile after 91' => ['Ref 912345678901 filed', 'Ref 912345678901 filed'],
+            'other prefix' => ['Order 929876543210 shipped', 'Order 929876543210 shipped'],
+            'Aadhaar-style groups of four' => ['ID 9198 7654 3216 issued', 'ID 9198 7654 3216 issued'],
+            'rupee amount' => ['It cost Rs 919876543210.', 'It cost Rs 919876543210.'],
+            'rupee sign, devanagari digits' => ['बजट ₹ ९१९८७६५४३२१० मंज़ूर', 'बजट ₹ ९१९८७६५४३२१० मंज़ूर'],
+        ];
+    }
+
     /** Test 35. */
     public function testUrls(): void
     {
