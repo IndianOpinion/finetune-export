@@ -147,6 +147,7 @@ If the directory is inside the web root (acknowledged), a **self-check** on save
 - No multi-turn chat records in 0.1.0.
 - Downloads have no byte ranges or resume.
 - Tested up to 200,000 posts in design; the user list for redaction is capped at 50,000 names.
+- **Phone numbers** are matched in ASCII digits and in Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada and Malayalam digits, mixed or not. Arabic-Indic and full-width digits (`０３-１２３４-５６７８`) are not matched and stay in the export.
 
 ## Uninstall
 

@@ -112,6 +112,59 @@ final class RedactionTest extends TestCase
         ];
     }
 
+    /** Phone numbers written in Indic digits are redacted like ASCII ones. */
+    #[DataProvider('indicPhones')]
+    public function testIndicDigitPhones(string $text, string $expected): void
+    {
+        $result = $this->redact($text, [new PhoneRule()]);
+        self::assertSame($expected, $result->text);
+        self::assertSame(['phone' => 1], $result->counts);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function indicPhones(): array
+    {
+        return [
+            'devanagari plain' => ['मोबाइल ९८७६५४३२१० पर कॉल करें', 'मोबाइल [PHONE] पर कॉल करें'],
+            'devanagari international' => ['फ़ोन +९१ ९८७६५ ४३२१० पर', 'फ़ोन [PHONE] पर'],
+            'devanagari hyphens' => ['संपर्क ०२२-२४९८-७६५४ पर', 'संपर्क [PHONE] पर'],
+            'mixed scripts' => ['मोबाइल 98765 ४३२१० पर', 'मोबाइल [PHONE] पर'],
+            'bengali' => ['ফোন ৯৮৭৬৫৪৩২১০ নম্বরে', 'ফোন [PHONE] নম্বরে'],
+            'gurmukhi' => ['ਫ਼ੋਨ ੯੮੭੬੫੪੩੨੧੦', 'ਫ਼ੋਨ [PHONE]'],
+            'gujarati' => ['ફોન ૯૮૭૬૫૪૩૨૧૦', 'ફોન [PHONE]'],
+            'odia' => ['ଫୋନ ୯୮୭୬୫୪୩୨୧୦', 'ଫୋନ [PHONE]'],
+            'tamil' => ['தொலைபேசி ௯௮௭௬௫௪௩௨௧௦', 'தொலைபேசி [PHONE]'],
+            'telugu' => ['ఫోన్ ౯౮౭౬౫౪౩౨౧౦', 'ఫోన్ [PHONE]'],
+            'kannada' => ['ಫೋನ್ ೯೮೭೬೫೪೩೨೧೦', 'ಫೋನ್ [PHONE]'],
+            'malayalam' => ['ഫോൺ ൯൮൭൬൫൪൩൨൧൦', 'ഫോൺ [PHONE]'],
+        ];
+    }
+
+    /** The year, date, money and identifier guards hold for Indic digits and Indic text. */
+    #[DataProvider('indicNotPhones')]
+    public function testIndicNotPhones(string $text): void
+    {
+        self::assertSame($text, $this->redact($text, [new PhoneRule()])->text);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function indicNotPhones(): array
+    {
+        return [
+            'years' => ['वर्ष २०२२ २०२३ २०२४ में'],
+            'dates' => ['दिनांक २०२४-०१-१५ और १५.०१.२०२४ को'],
+            'rupee sign' => ['बजट ₹ ९८७६५४३२१० मंज़ूर'],
+            'rupee abbreviation' => ['बजट रु. ९८७६५४३२१० मंज़ूर'],
+            'taka sign' => ['৳ ৯৮৭৬৫৪৩২১০'],
+            'isbn' => ['पुस्तक ISBN ०-३०६-४०६१५-२ देखें'],
+            // The look-behind window used to start inside a character here,
+            // so the rupee sign was missed and the amount became [PHONE].
+            'rupee sign after hindi word, ascii digits' => ['स्वीकृत ₹ 4500000000'],
+            'fullwidth digits are not covered' => ['電話 ０３-１２３４-５６７８ まで'],
+            'arabic-indic digits are not covered' => ['هاتف ٩٨٧٦٥٤٣٢١٠'],
+        ];
+    }
+
     /** Test 35. */
     public function testUrls(): void
     {

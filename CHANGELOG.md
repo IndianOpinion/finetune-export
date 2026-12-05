@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Phone redaction now replaces numbers written in Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada or Malayalam digits (for example `मोबाइल ९८७६५४३२१०`), which were left in the export. The currency guard also works after Indic text (`स्वीकृत ₹ 4500000000` is no longer replaced) and knows `रु.`, `रुपये`, `টাকা` and `৳`.
+
 ## [0.1.0] - 2026-11-19
 
 ### Added
