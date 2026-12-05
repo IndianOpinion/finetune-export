@@ -50,6 +50,43 @@ final class CleanerTest extends TestCase
         }
     }
 
+    /**
+     * embed, source and track are void in HTML, and libxml2 2.14 and later
+     * parse them that way, while older libxml2 nests what follows inside
+     * them. Text up to an explicit end tag goes on every version.
+     */
+    public function testTextBeforeEndTagOfVoidElementIsRemoved(): void
+    {
+        $cases = [
+            '<p>Keep</p><embed>secret-embed</embed>',
+            '<p>Keep</p><EMBED src="a.swf">secret-caps</EMBED >',
+            '<p>Keep</p><source src="a.mp4">secret-source</source>',
+            '<p>Keep</p><track src="a.vtt">secret-track</track>',
+            '<p>Keep</p><embed title="a > b">secret-quoted</embed>',
+            '<p>Keep</p><embed>secret-a<p>secret-b</p>secret-c</embed>',
+        ];
+        foreach ($cases as $html) {
+            foreach (['text', 'markdown', 'html'] as $format) {
+                self::assertStringNotContainsString('secret', $this->clean($html, $format), $html . ' as ' . $format);
+            }
+            self::assertSame('Keep', $this->clean($html), $html);
+        }
+        self::assertSame('Keep after', $this->clean('<p>Keep<embed>secret</embed> after</p>'));
+        // Nested tags: the first end tag closes the first start tag.
+        self::assertSame('Keep three', $this->clean('<p>Keep <embed>one<embed>two</embed>three</embed></p>'));
+    }
+
+    /** Without an end tag, the void element is only its tag and what follows is post text. */
+    public function testTextAfterUnclosedVoidElementIsKept(): void
+    {
+        self::assertSame("Keep\n\nAfter", $this->clean('<p>Keep</p><embed src="a.swf"><p>After</p>'));
+        self::assertSame('A B', $this->clean('<p>A <embed src="a.swf"> B</p>'));
+        self::assertSame("Keep\n\nAfter\n\ntail", $this->clean('<p>Keep</p><source src="a.mp4"><p>After</p>tail'));
+        self::assertSame("Keep\n\nAfter", $this->clean('<p>Keep</p><track src="a.vtt"><p>After</p>'));
+        self::assertSame('Keep after', $this->clean('<p>Keep <embed src="a.swf"/>after</p>'));
+        self::assertSame('One two', $this->clean('<p>One <embedded>two</embedded></p>'));
+    }
+
     /** Test 21: the three formats. */
     public function testFormats(): void
     {

@@ -15,6 +15,13 @@ final class Cleaner
     /** Elements removed together with everything inside them (case 22). */
     public const REMOVED_ELEMENTS = ['script', 'style', 'iframe', 'noscript', 'form', 'object', 'embed', 'svg'];
 
+    /**
+     * Removed elements that HTML defines as void but libxml2 before 2.14
+     * parses as containers. They are taken out before parsing so the
+     * output is the same on every libxml2 version.
+     */
+    private const VOID_REMOVED = ['embed', 'source', 'track'];
+
     /** Tags kept by the `html` format (case 23). */
     public const HTML_ALLOWED = ['p', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li', 'blockquote', 'em', 'strong', 'a'];
 
@@ -50,6 +57,7 @@ final class Cleaner
         $html = str_replace(["\r\n", "\r"], "\n", $html);
         $html = $this->removeBlocks($html, $options);
         $html = $this->stripShortcodes($html, $options->shortcodes);
+        $html = $this->removeVoidElements($html);
 
         $root = $this->parse($html);
         $this->prune($root, $options->keepImageAlt);
@@ -104,6 +112,22 @@ final class Cleaner
         // Self-closing block comments carry no saved markup; every other block
         // comment is a delimiter. Both go (case 20).
         return $this->replace('/<!--\s+\/?wp:[^>]*?-->/s', '', $html);
+    }
+
+    /**
+     * Takes out embed, source and track before parsing (case 22). Text from
+     * a start tag to its explicit end tag goes with it, which is what older
+     * libxml2 did; a start tag with no end tag is only the tag, and what
+     * follows it stays, as in a browser and libxml2 2.14 and later. Without
+     * this, older libxml2 dropped the rest of the parent after an unclosed
+     * tag, and newer libxml2 kept text written before an end tag.
+     */
+    private function removeVoidElements(string $html): string
+    {
+        $names = implode('|', self::VOID_REMOVED);
+        $start = '<(' . $names . ')(?=[\s\/>])(?:[^>"\']|"[^"]*"|\'[^\']*\')*>';
+        $html = $this->replace('/' . $start . '.*?<\/\1\s*>/is', '', $html);
+        return $this->replace('/' . $start . '|<\/(?:' . $names . ')\s*>/i', '', $html);
     }
 
     /**
