@@ -20,6 +20,8 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - A failed file operation in the export directory (for example a retention removal the file system refuses) now raises only the plugin's exception, with the reason, instead of also writing a PHP warning to the log. `composer test` passes for non-root users again (#9).
+- Phone redaction now replaces numbers written in Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada or Malayalam digits (for example `मोबाइल ९८७६५४३२१०`), which were left in the export. The currency guard also works after Indic text (`स्वीकृत ₹ 4500000000` is no longer replaced) and knows `रु.`, `रुपये`, `টাকা` and `৳`.
+- Phone redaction now replaces an Indian mobile number written with the country code and no plus (`919876543210`, `91 98765 43210`, `91-9876543210`), which was left in the export. Twelve digits count only in that shape; groups of four (`9198 7654 3216`) are left to the Aadhaar check.
 
 ## [0.1.0] - 2026-11-19
 
