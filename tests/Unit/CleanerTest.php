@@ -41,7 +41,12 @@ final class CleanerTest extends TestCase
     {
         $html = '<p>Keep</p>';
         foreach (Cleaner::REMOVED_ELEMENTS as $tag) {
-            $html .= '<' . $tag . '>secret-' . $tag . '</' . $tag . '>';
+            // embed is a void element: it has no content, and newer libxml2
+            // parses text after it as a sibling, as browsers do. Put the
+            // marker where an embed really carries data, in an attribute.
+            $html .= $tag === 'embed'
+                ? '<embed src="secret-embed">'
+                : '<' . $tag . '>secret-' . $tag . '</' . $tag . '>';
         }
         $out = $this->clean($html);
         self::assertSame('Keep', $out);
