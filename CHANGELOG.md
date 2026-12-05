@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A failed file operation in the export directory (for example a retention removal the file system refuses) now raises only the plugin's exception, with the reason, instead of also writing a PHP warning to the log. `composer test` passes for non-root users again (#9).
+
 ## [0.1.0] - 2026-11-19
 
 ### Added
