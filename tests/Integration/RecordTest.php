@@ -7,6 +7,7 @@ namespace IndianOpinion\FinetuneExport\Tests\Integration;
 use IndianOpinion\FinetuneExport\Estimate\HeuristicEstimator;
 use IndianOpinion\FinetuneExport\Estimate\TokenEstimator;
 use IndianOpinion\FinetuneExport\Pipeline;
+use IndianOpinion\FinetuneExport\Profile;
 use IndianOpinion\FinetuneExport\Redaction\RedactionContext;
 use IndianOpinion\FinetuneExport\Redaction\RedactionResult;
 use IndianOpinion\FinetuneExport\Redaction\RedactionRule;
@@ -88,6 +89,29 @@ final class RecordTest extends TestCase
             'templates' => ['user' => "{title}\n{meta:quote_by}\n{date}"],
         ]);
         self::assertSame("[NAME] wins\nInterview with [NAME]\n2026-03-04T05:06:07+00:00", $this->pipeline($profile)->process(1)->record['messages'][0]['content']);
+    }
+
+    /**
+     * Aadhaar and PAN are redacted by the default profile, including a
+     * profile saved before the two types existed (issues #12 and #13).
+     */
+    public function testAadhaarAndPanRedactedByDefault(): void
+    {
+        \WpStub::addPost(['ID' => 1, 'post_title' => 'Records', 'post_content' => '<p>Aadhaar 2345 6789 0123, PAN ABCDE1234F, ref 9876 5432 1012.</p>']);
+        $expected = 'Aadhaar [AADHAAR], PAN [PAN], ref [AADHAAR].';
+        self::assertSame($expected, $this->pipeline($this->profile())->process(1)->record['messages'][1]['content']);
+
+        $saved = Profile::defaults();
+        $saved['redaction'] = ['url' => true, 'email' => true, 'ip' => true, 'phone' => true, 'address' => true, 'name' => true];
+        unset($saved['placeholders']['aadhaar'], $saved['placeholders']['pan']);
+        $old = Profile::fromArray($saved);
+        self::assertTrue($old->redactionOn('aadhaar'));
+        self::assertTrue($old->redactionOn('pan'));
+        self::assertSame($expected, $this->pipeline($old)->process(1)->record['messages'][1]['content']);
+
+        // Turning them off is a sensitive choice, like every other type.
+        $off = Profile::fromArray(array_replace_recursive(Profile::defaults(), ['redaction' => ['aadhaar' => false, 'pan' => false]]));
+        self::assertSame(['redaction_off:aadhaar', 'redaction_off:pan'], $off->sensitiveChoices());
     }
 
     /** Test 18: a the_content filter has no effect by default and applies with the option. */

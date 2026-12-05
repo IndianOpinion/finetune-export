@@ -18,8 +18,8 @@ final class Profile
         'categories', 'tags', 'author', 'image_alt',
     ];
     public const STATUSES = ['publish', 'private', 'draft', 'pending', 'future'];
-    public const REDACTION_TYPES = ['url', 'email', 'ip', 'phone', 'address', 'name'];
-    public const PLACEHOLDER_TYPES = ['name', 'email', 'phone', 'address', 'postcode', 'ip'];
+    public const REDACTION_TYPES = ['url', 'email', 'ip', 'aadhaar', 'pan', 'phone', 'address', 'name'];
+    public const PLACEHOLDER_TYPES = ['name', 'email', 'phone', 'address', 'postcode', 'ip', 'aadhaar', 'pan'];
     public const NAME_SOURCES = ['users', 'operator', 'honorifics', 'filter'];
     public const OVER_LIMIT = ['skip', 'truncate'];
     public const TEMPLATE_KEYS = [
@@ -40,6 +40,8 @@ final class Profile
         'address' => '[ADDRESS]',
         'postcode' => '[POSTCODE]',
         'ip' => '[IP]',
+        'aadhaar' => '[AADHAAR]',
+        'pan' => '[PAN]',
     ];
     /** Placeholder name in a template => field it needs. */
     private const PLACEHOLDER_FIELDS = [

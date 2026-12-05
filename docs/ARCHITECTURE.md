@@ -33,7 +33,7 @@ directly. WordPress functions are replaced in tests by `tests/stubs/`.
 ```
 profile --> WpContentSource.nextIds (ascending, batch) --> Pipeline.process(id)
    selection skips --> Cleaner (body, fields) --> fields filter --> templates
-   --> Redactor (url, email, ip, phone, address, name) --> record filter
+   --> Redactor (url, email, ip, aadhaar, pan, phone, address, name) --> record filter
    --> estimator --> token limit --> json_encode --> duplicate check
 --> Exporter appends the batch to export-<job>-<random>.jsonl[.gz].part
 --> on completion: rename, state complete
