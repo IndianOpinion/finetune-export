@@ -18,16 +18,26 @@ Requires WordPress 6.4+, PHP 8.1+ with `dom`, `json` and `mbstring`. `intl` (Uni
 
 **Without Composer:** download the source zip from the [latest release](https://github.com/IndianOpinion/finetune-export/releases/latest), unzip it, rename the folder (for example `finetune-export-0.1.0`) to `finetune-export` and put it in `wp-content/plugins/`. Activate it. The plugin loads its classes with `autoload.php`; nothing else is needed.
 
-**With Composer:** the package is not on Packagist yet; the listing is pending. Until it is, add this repository to your project, then require the package:
+**With Composer:** the package is not on Packagist yet (the listing is pending), so tell Composer where it lives first. The package type is `wordpress-plugin`, and Composer puts such a package in `vendor/`, where WordPress never loads it, unless the project uses [`composer/installers`](https://github.com/composer/installers). This package does not pull that in, so the project has to. Run these where your `composer.json` is (run `composer init` first if there is none):
 
 ```sh
-composer config repositories.finetune-export vcs https://github.com/IndianOpinion/finetune-export
+composer config repositories.finetune-export '{"type": "vcs", "url": "https://github.com/IndianOpinion/finetune-export", "no-api": true}'
+composer config allow-plugins.composer/installers true
+composer require composer/installers
 composer require indianopinion/finetune-export
 ```
 
-Composer reads the release tags from GitHub, so you get the same tagged versions. When the Packagist listing is live, `composer require indianopinion/finetune-export` alone will work and the repository entry can stay or go.
+- `allow-plugins`: `composer/installers` is a Composer plugin, and Composer 2.2 and later refuse to run a plugin that `allow-plugins` does not list. Without that line, `composer require composer/installers` stops with "blocked by your allow-plugins config" when it cannot ask (CI, scripts, `--no-interaction`).
+- Where the plugin lands: `composer/installers` puts it in `wp-content/plugins/finetune-export/` relative to `composer.json`. That is your site's plugins folder only when `composer.json` sits in the WordPress root (next to `wp-config.php`). If it sits elsewhere, say where the plugins folder is **before** requiring the plugin, with the path relative to `composer.json`, for example for WordPress in `web/`:
 
-The package type is `wordpress-plugin`: with `composer/installers` in your project it lands in your plugins directory. The plugin has no runtime Composer dependencies, so no other repository entry is needed.
+  ```sh
+  composer config --json extra.installer-paths '{"web/wp-content/plugins/{$name}/": ["type:wordpress-plugin"]}'
+  ```
+
+  Bedrock and similar projects already set `installer-paths` and allow the plugin, so there only the first and last commands are needed.
+- `"no-api": true` makes Composer read the repository with git over HTTPS instead of the GitHub API. A plain `vcs` entry reads every branch and tag through the API, which allows anonymous callers 60 requests an hour, so it often fails without a GitHub token on shared machines and CI runners. With `no-api`, no token is needed, but the machine running Composer needs `git`.
+
+Then activate the plugin as usual. It has no runtime Composer dependencies and loads its classes with `autoload.php`, so no other repository entry is needed. When the Packagist listing is live, the `repositories` entry can go.
 
 **As a must-use plugin:** copy the plugin folder to `wp-content/mu-plugins/finetune-export/` and copy `examples/mu-loader.php` to `wp-content/mu-plugins/finetune-export-loader.php`. The loader requires `autoload.php`, registers the plugin and runs the activation once (tables, capabilities, daily event).
 
