@@ -407,7 +407,7 @@ final class Plugin
             $this->logger,
             $this->clock,
             $origins,
-            static fn (int $userId): bool => user_can($userId, self::CAP_RUN),
+            static fn (int $userId, string $cap = self::CAP_RUN): bool => user_can($userId, $cap),
             fn (): bool => $this->blocked(),
             (bool) apply_filters('finetune_export_log_download_ip', false),
         );

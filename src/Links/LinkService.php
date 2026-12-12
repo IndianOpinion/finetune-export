@@ -13,7 +13,9 @@ use IndianOpinion\FinetuneExport\Support\Clock;
 use IndianOpinion\FinetuneExport\Support\Logger;
 
 /**
- * Issues and revokes download links (cases 69, 70, 72 and 78).
+ * Issues and revokes download links (cases 69, 70, 72 and 78). A link to
+ * an export made with sensitive settings is issued only to a user who
+ * holds the sensitive capability as well as the run capability.
  */
 final class LinkService
 {
@@ -36,6 +38,11 @@ final class LinkService
         $job = $this->jobs->find($jobId);
         if ($job === null || !$job->downloadable($kind)) {
             throw new ExportFailed('not_downloadable', 'Job ' . $jobId . ' has no finished ' . $kind . ' file to download.');
+        }
+        if ($job->sensitiveChoices() !== [] && !user_can($userId, Plugin::CAP_SENSITIVE)) {
+            throw new PermissionDenied(
+                'This export was made with sensitive settings; a link for it needs the finetune_export_sensitive capability.'
+            );
         }
         $issued = $this->signer->issue($jobId, $userId, $ttl, $kind);
         $job->links[$issued['nonce']] = ['user' => $userId, 'expires' => $issued['expires'], 'kind' => $kind];

@@ -108,7 +108,7 @@ Per post: the **Exclude from training exports** switch in the editor. Per catego
 ### Capabilities
 
 - `finetune_export_run`: preview, count, run, download, delete your own jobs. Administrators get it on activation.
-- `finetune_export_sensitive`: unpublished or password-protected posts, turning off any redaction type or name source, the web root acknowledgement, acting on other users' jobs. Administrators on a single site; super admins only on multisite.
+- `finetune_export_sensitive`: unpublished or password-protected posts, turning off any redaction type or name source, the web root acknowledgement, acting on other users' jobs, and issuing or using a download link for an export made with any of those settings. The download check runs on every request, so removing the capability cuts off links already issued for such an export. Administrators on a single site; super admins only on multisite.
 
 ### Hooks
 

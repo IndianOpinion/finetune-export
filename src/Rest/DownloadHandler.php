@@ -8,6 +8,7 @@ use IndianOpinion\FinetuneExport\Jobs\Job;
 use IndianOpinion\FinetuneExport\Jobs\JobRepository;
 use IndianOpinion\FinetuneExport\Links\LinkCheck;
 use IndianOpinion\FinetuneExport\Links\LinkSigner;
+use IndianOpinion\FinetuneExport\Plugin;
 use IndianOpinion\FinetuneExport\Storage\Storage;
 use IndianOpinion\FinetuneExport\Support\Clock;
 use IndianOpinion\FinetuneExport\Support\Logger;
@@ -19,8 +20,9 @@ use IndianOpinion\FinetuneExport\UnsafeDirectory;
  * Order: malformed token 404; foreign Origin 404; no signed-in user 401,
  * before any lookup; user without the capability 404; directory unsafe or
  * canary served 503; then bad signature, wrong user, expired (ruling 3),
- * revoked, unknown job, file not downloadable or missing: all 404 with one
- * identical body. A success streams the file and ends the request.
+ * revoked, unknown job, a job made with sensitive settings and a user who no
+ * longer holds the sensitive capability, file not downloadable or missing:
+ * all 404 with one identical body. A success streams the file and ends the request.
  */
 final class DownloadHandler
 {
@@ -33,14 +35,16 @@ final class DownloadHandler
         'Link', 'Vary', 'Expires', 'Last-Modified', 'Pragma', 'ETag', 'Set-Cookie',
     ];
 
-    /** @var callable(int): bool */
+    /** @var callable(int, string): bool */
     private $userCan;
     /** @var callable(): bool */
     private $blocked;
 
     /**
      * @param list<string>           $siteOrigins Origins of the site (home and site URL).
-     * @param callable(int): bool    $userCan     Whether a user holds the run capability now.
+     * @param callable(int, string): bool $userCan Whether a user holds a capability now. Called with
+     *                                             the run capability for every download, and with the
+     *                                             sensitive one for a job made with sensitive settings.
      * @param callable(): bool       $blocked     True while the canary check stops downloads.
      */
     public function __construct(
@@ -74,7 +78,7 @@ final class DownloadHandler
             return;
         }
         $check = $this->signer->verify($request->token, $userId);
-        if (!($this->userCan)($userId)) {
+        if (!($this->userCan)($userId, Plugin::CAP_RUN)) {
             $this->refuse($sink, $request, $userId, $check, 'no_capability');
             return;
         }
@@ -101,6 +105,10 @@ final class DownloadHandler
         }
         if (!isset($job->links[$check->nonce])) {
             $this->refuse($sink, $request, $userId, $check, 'revoked');
+            return;
+        }
+        if ($job->sensitiveChoices() !== [] && !($this->userCan)($userId, Plugin::CAP_SENSITIVE)) {
+            $this->refuse($sink, $request, $userId, $check, 'no_sensitive_capability');
             return;
         }
         $name = $job->fileName($check->kind);
