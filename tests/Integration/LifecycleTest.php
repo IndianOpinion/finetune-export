@@ -25,6 +25,53 @@ final class LifecycleTest extends TestCase
         self::assertSame(WpdbJobRepository::SCHEMA_VERSION, get_option(Settings::DB_VERSION_OPTION));
     }
 
+    /**
+     * Issue #30: a capability an administrator removed stays removed across
+     * deactivation and activation; uninstall and a fresh install grant both
+     * again.
+     */
+    public function testReactivationKeepsRemovedCapabilities(): void
+    {
+        Plugin::setInstance(new Plugin($this->clock, $this->jobs));
+        Plugin::activate();
+        $admin = \WpStub::$roles['administrator'];
+        self::assertTrue($admin->capabilities[Plugin::CAP_SENSITIVE]);
+        self::assertSame('1', get_option(Settings::CAPS_GRANTED_OPTION));
+
+        $admin->remove_cap(Plugin::CAP_SENSITIVE);
+        Plugin::deactivate();
+        Plugin::activate();
+        self::assertArrayNotHasKey(Plugin::CAP_SENSITIVE, $admin->capabilities);
+        self::assertTrue($admin->capabilities[Plugin::CAP_RUN]);
+
+        $admin->remove_cap(Plugin::CAP_RUN);
+        Plugin::activate();
+        self::assertArrayNotHasKey(Plugin::CAP_RUN, $admin->capabilities);
+
+        Uninstaller::run();
+        self::assertFalse(get_option(Settings::CAPS_GRANTED_OPTION));
+        Plugin::activate();
+        self::assertTrue($admin->capabilities[Plugin::CAP_RUN]);
+        self::assertTrue($admin->capabilities[Plugin::CAP_SENSITIVE]);
+    }
+
+    /**
+     * Issue #30: a site upgraded from a version without the marker was granted
+     * the capabilities on its first activation; a later activation does not
+     * grant a removed one again.
+     */
+    public function testUpgradedSiteKeepsRemovedCapabilities(): void
+    {
+        Plugin::setInstance(new Plugin($this->clock, $this->jobs));
+        update_option(Settings::DB_VERSION_OPTION, WpdbJobRepository::SCHEMA_VERSION);
+        $admin = \WpStub::$roles['administrator'];
+        $admin->add_cap(Plugin::CAP_RUN);
+        Plugin::activate();
+        self::assertArrayNotHasKey(Plugin::CAP_SENSITIVE, $admin->capabilities);
+        self::assertTrue($admin->capabilities[Plugin::CAP_RUN]);
+        self::assertSame('1', get_option(Settings::CAPS_GRANTED_OPTION));
+    }
+
     /** Test 95: deactivation clears scheduled events only. */
     public function testDeactivation(): void
     {
