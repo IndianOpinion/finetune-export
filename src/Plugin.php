@@ -147,11 +147,21 @@ final class Plugin
         update_option(Settings::DB_VERSION_OPTION, WpdbJobRepository::SCHEMA_VERSION, false);
     }
 
+    /**
+     * Installs or upgrades the tables on admin_init when the stored schema
+     * version is behind. admin_init also fires for anonymous admin-ajax and
+     * admin-post requests and for subscribers' profile pages, so only a user
+     * who can activate plugins or run exports triggers it (issue #29).
+     */
     public function maybeUpgrade(): void
     {
-        if (get_option(Settings::DB_VERSION_OPTION) !== WpdbJobRepository::SCHEMA_VERSION) {
-            $this->installTables();
+        if (get_option(Settings::DB_VERSION_OPTION) === WpdbJobRepository::SCHEMA_VERSION) {
+            return;
         }
+        if (!current_user_can('activate_plugins') && !current_user_can(self::CAP_RUN)) {
+            return;
+        }
+        $this->installTables();
     }
 
     public function registerMeta(): void
