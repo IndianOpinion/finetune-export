@@ -169,6 +169,8 @@ If the directory is inside the web root (acknowledged), a **self-check** on save
 
 Uninstall removes the options, the two job tables, the per-post and per-category opt-out meta, and the capabilities. **It never removes export files**, because the job history that records removals goes with the tables. Delete files first with **Delete files** or `wp finetune-export delete <job> --yes`. Any files left stay in your export directory (`FINETUNE_EXPORT_DIR`, or `finetune-exports` one level above the WordPress root, with a `site-<id>` subdirectory on multisite).
 
+On multisite, deleting a site drops that site's two job tables with the rest of its tables (the plugin must be network-active for deletions made in network admin). Its export files stay in its `site-<id>` subdirectory, for the same reason.
+
 ## FAQ
 
 **Does it send anything to a model or provider?** No. It makes no model call and uploads nothing. The only outbound request is the self-check to your own site.

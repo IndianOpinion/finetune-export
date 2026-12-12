@@ -14,6 +14,8 @@ use IndianOpinion\FinetuneExport\FinetuneExportException;
 final class WpdbJobRepository implements JobRepository
 {
     public const SCHEMA_VERSION = '1';
+    /** Table names without the site's prefix. */
+    public const TABLES = ['finetune_export_jobs', 'finetune_export_hashes'];
 
     private string $jobs;
     private string $hashes;
