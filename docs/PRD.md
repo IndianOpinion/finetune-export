@@ -606,7 +606,9 @@ the block editor document panel and the classic editor publish box.
 - `wp finetune-export delete <job id> [--yes]`
 - `wp finetune-export check-directory`
 
-`link` refuses `--user` for a user without `finetune_export_run`. No command
+`--user` on `link` is WP-CLI's global argument (the acting user); the
+command does not declare its own. `link` refuses a user without
+`finetune_export_run`. No command
 prints file contents to standard output.
 
 ## 6. Data

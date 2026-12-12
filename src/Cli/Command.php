@@ -268,13 +268,13 @@ final class Command
     /**
      * Creates a signed, expiring download link for a finished job.
      *
+     * The link is for the acting user: choose it with WP-CLI's global
+     * `--user=<id|login|email>`. That user must hold finetune_export_run.
+     *
      * ## OPTIONS
      *
      * <job>
      * : Job id.
-     *
-     * [--user=<id>]
-     * : User the link is for. Must hold finetune_export_run. Defaults to the acting user.
      *
      * [--ttl=<minutes>]
      * : Lifetime in minutes, 5 to the maximum (7 days by default).
@@ -287,9 +287,11 @@ final class Command
      */
     public function link(array $args, array $assoc): void
     {
-        $userId = isset($assoc['user']) ? (int) $assoc['user'] : get_current_user_id();
+        // --user is WP-CLI's global argument: it sets the acting user, and a
+        // command must not declare it again (issue #24).
+        $userId = get_current_user_id();
         if ($userId <= 0) {
-            \WP_CLI::error('Give --user=<id>: a link is bound to one signed-in user.');
+            \WP_CLI::error('Give --user=<id|login|email>: a link is bound to one signed-in user.');
         }
         if (!user_can($userId, Plugin::CAP_RUN)) {
             \WP_CLI::error('User ' . $userId . ' does not have the finetune_export_run capability.');
