@@ -73,6 +73,28 @@ final class LifecycleTest extends TestCase
         self::assertFileExists($file);
     }
 
+    /**
+     * Issue #28: uninstall removes the admin screen's per-user link and notice
+     * transients, and no one else's.
+     */
+    public function testUninstallRemovesTransients(): void
+    {
+        global $wpdb;
+        set_transient('finetune_export_link_5', ['url' => 'https://example.org/x', 'expires' => 1], 300);
+        set_transient('finetune_export_flash_5', ['type' => 'success', 'message' => 'Done.'], 60);
+        set_transient('finetune_export_link_12', ['url' => 'https://example.org/y', 'expires' => 1], 300);
+        set_transient('other_plugin_finetune_export_link_5', 'keep', 300);
+        set_transient('finetune_exportXlink_5', 'keep', 300);
+
+        Uninstaller::run();
+
+        self::assertSame(['other_plugin_finetune_export_link_5', 'finetune_exportXlink_5'], array_keys(\WpStub::$transients));
+        self::assertContains(
+            "DELETE FROM `wp_options` WHERE option_name LIKE '\\\\_transient\\\\_timeout\\\\_finetune\\\\_export\\\\_flash\\\\_%'",
+            $wpdb->queries
+        );
+    }
+
     public function testUninstallFileNeverRemovesFiles(): void
     {
         $code = (string) file_get_contents(dirname(__DIR__, 2) . '/uninstall.php')
