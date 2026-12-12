@@ -50,6 +50,8 @@ final class WpStub
     /** @var array<string, WP_Role> */
     public static array $roles = [];
     public static ?string $timezone = 'UTC';
+    /** @var array<string, array<string, mixed>> Registered meta args by "object:subtype:key". */
+    public static array $registeredMeta = [];
 
     public static function reset(): void
     {
@@ -60,6 +62,7 @@ final class WpStub
         self::$postTerms = [];
         self::$termMeta = [];
         self::$users = [];
+        self::$registeredMeta = [];
         self::$userMeta = [];
         self::$caps = [];
         self::$currentUser = 0;

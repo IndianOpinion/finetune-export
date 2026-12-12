@@ -268,11 +268,13 @@ namespace {
 
     function register_post_meta(string $type, string $key, array $args): bool
     {
+        WpStub::$registeredMeta['post:' . $type . ':' . $key] = $args;
         return true;
     }
 
     function register_term_meta(string $taxonomy, string $key, array $args): bool
     {
+        WpStub::$registeredMeta['term:' . $taxonomy . ':' . $key] = $args;
         return true;
     }
 

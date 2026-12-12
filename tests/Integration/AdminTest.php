@@ -218,6 +218,35 @@ final class AdminTest extends TestCase
         self::assertStringContainsString('Retention in days', $this->render('settings'));
     }
 
+    /**
+     * Issue #27: the post opt-out switch is in REST responses only for holders
+     * of the run capability; anonymous callers and others get null.
+     */
+    public function testOptOutMetaHiddenFromRestReaders(): void
+    {
+        $this->plugin->registerMeta();
+        $args = \WpStub::$registeredMeta['post::' . Plugin::POST_OPTOUT_META] ?? null;
+        self::assertIsArray($args);
+        self::assertIsArray($args['show_in_rest'], 'show_in_rest needs a prepare callback, not true');
+        $prepare = $args['show_in_rest']['prepare_callback'] ?? null;
+        self::assertIsCallable($prepare);
+        $request = new \WP_REST_Request('GET');
+
+        \WpStub::$currentUser = 0;
+        self::assertNull($prepare(true, $request, $args), 'anonymous');
+        \WpStub::$currentUser = 3;
+        self::assertNull($prepare(true, $request, $args), 'subscriber');
+        \WpStub::$currentUser = 2;
+        self::assertTrue($prepare(true, $request, $args), 'run capability');
+        self::assertFalse($prepare(false, $request, $args));
+
+        \WpStub::$currentUser = 0;
+        self::assertFalse($args['auth_callback'](), 'writes stay gated');
+        $term = \WpStub::$registeredMeta['term:category:' . Plugin::TERM_OPTOUT_META] ?? null;
+        self::assertIsArray($term);
+        self::assertFalse($term['show_in_rest']);
+    }
+
     public function testOptOutControls(): void
     {
         $optOut = new OptOut();
