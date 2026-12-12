@@ -281,6 +281,51 @@ class wpdb
         return $this->select($query);
     }
 
+    public function esc_like(string $text): string
+    {
+        return addcslashes($text, '_%\\');
+    }
+
+    /**
+     * Option names by LIKE pattern; transients live in WpStub::$transients.
+     *
+     * @return list<string>
+     */
+    public function get_col(string $query): array
+    {
+        $this->queries[] = $query;
+        if (preg_match("/SELECT option_name FROM `(\\w+)` WHERE option_name LIKE '(.*)'$/", $query, $m) === 1 && $m[1] === $this->options) {
+            $out = [];
+            foreach (array_keys(WpStub::$transients) as $name) {
+                if (self::like('_transient_' . $name, stripslashes($m[2]))) {
+                    $out[] = '_transient_' . $name;
+                }
+            }
+            return $out;
+        }
+        throw new RuntimeException('Unexpected query: ' . $query);
+    }
+
+    /** SQL LIKE with backslash escapes, for the stub's own lookups. */
+    public static function like(string $value, string $pattern): bool
+    {
+        $regex = '';
+        $chars = str_split($pattern);
+        for ($i = 0, $n = count($chars); $i < $n; $i++) {
+            $c = $chars[$i];
+            if ($c === '\\' && $i + 1 < $n) {
+                $regex .= preg_quote($chars[++$i], '/');
+            } elseif ($c === '%') {
+                $regex .= '.*';
+            } elseif ($c === '_') {
+                $regex .= '.';
+            } else {
+                $regex .= preg_quote($c, '/');
+            }
+        }
+        return preg_match('/^' . $regex . '$/s', $value) === 1;
+    }
+
     public function get_var(string $query): ?string
     {
         if (preg_match('/SELECT option_value FROM `(\w+)` WHERE option_name = \'(\w+)\'/', $query, $m) === 1) {

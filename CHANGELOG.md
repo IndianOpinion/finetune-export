@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Uninstall now removes the admin screen's per-user transients, `finetune_export_link_<user>` (the download link shown once, five minutes) and `finetune_export_flash_<user>` (the notice, one minute), including a timeout row left without its value. Before, they stayed in the options table until WordPress cleaned up expired transients (#28).
 - A failed file operation in the export directory (for example a retention removal the file system refuses) now raises only the plugin's exception, with the reason, instead of also writing a PHP warning to the log. `composer test` passes for non-root users again (#9).
 - Phone redaction now replaces numbers written in Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada or Malayalam digits (for example `मोबाइल ९८७६५४३२१०`), which were left in the export. The currency guard also works after Indic text (`स्वीकृत ₹ 4500000000` is no longer replaced) and knows `रु.`, `रुपये`, `টাকা` and `৳`.
 - Phone redaction now replaces an Indian mobile number written with the country code and no plus (`919876543210`, `91 98765 43210`, `91-9876543210`), which was left in the export. Twelve digits count only in that shape; groups of four (`9198 7654 3216`) are left to the Aadhaar check.

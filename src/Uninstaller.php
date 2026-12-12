@@ -11,6 +11,9 @@ namespace IndianOpinion\FinetuneExport;
  */
 final class Uninstaller
 {
+    /** Prefixes of the transients the admin screen sets, one per user. */
+    public const TRANSIENT_PREFIXES = ['finetune_export_link_', 'finetune_export_flash_'];
+
     public static function run(): void
     {
         if (is_multisite()) {
@@ -41,5 +44,35 @@ final class Uninstaller
         }
         wp_unschedule_hook(Plugin::CRON_STEP);
         wp_unschedule_hook(Plugin::CRON_DAILY);
+        self::transients();
+    }
+
+    /**
+     * Removes the per-user transients of the admin screen: the download link
+     * shown once (`finetune_export_link_<user>`, five minutes) and the notice
+     * (`finetune_export_flash_<user>`, one minute). They are found by prefix
+     * in the options table; with a persistent object cache they are not
+     * stored there and expire on their own within five minutes.
+     */
+    private static function transients(): void
+    {
+        global $wpdb;
+        foreach (self::TRANSIENT_PREFIXES as $prefix) {
+            $like = $wpdb->esc_like('_transient_' . $prefix) . '%';
+            $names = $wpdb->get_col((string) $wpdb->prepare(
+                'SELECT option_name FROM %i WHERE option_name LIKE %s',
+                $wpdb->options,
+                $like
+            ));
+            foreach ($names as $name) {
+                delete_transient(substr((string) $name, strlen('_transient_')));
+            }
+            // A timeout row whose value row is already gone.
+            $wpdb->query((string) $wpdb->prepare(
+                'DELETE FROM %i WHERE option_name LIKE %s',
+                $wpdb->options,
+                $wpdb->esc_like('_transient_timeout_' . $prefix) . '%'
+            ));
+        }
     }
 }
