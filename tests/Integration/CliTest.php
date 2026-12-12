@@ -55,7 +55,8 @@ final class CliTest extends TestCase
         $this->cli->jobs(['list'], []);
         self::assertStringContainsString('kept until deleted', $this->cliOutput());
         self::assertStringContainsString('estimate', $this->cliOutput());
-        $this->cli->link([(string) $job->id], ['user' => '1', 'ttl' => '10']);
+        \WpStub::$currentUser = 1;
+        $this->cli->link([(string) $job->id], ['ttl' => '10']);
         self::assertMatchesRegularExpression('#/finetune-export/v1/download/[A-Za-z0-9_-]{83}#', $this->cliOutput());
         self::assertStringNotContainsString('Private body', $this->cliOutput());
         self::assertStringNotContainsString('Secret headline', $this->cliOutput());
@@ -75,9 +76,45 @@ final class CliTest extends TestCase
     {
         $this->cli->run([], ['foreground' => true]);
         $job = $this->jobs->all()[0];
+        \WpStub::$currentUser = 3;
         $this->expectException(\WP_CLI_Exit::class);
         $this->expectExceptionMessage('does not have the finetune_export_run capability');
-        $this->cli->link([(string) $job->id], ['user' => '3']);
+        $this->cli->link([(string) $job->id], []);
+    }
+
+    /** `link` without an acting user asks for --user. */
+    public function testLinkNeedsAnActingUser(): void
+    {
+        $this->cli->run([], ['foreground' => true]);
+        $job = $this->jobs->all()[0];
+        \WpStub::$currentUser = 0;
+        $this->expectException(\WP_CLI_Exit::class);
+        $this->expectExceptionMessage('Give --user=');
+        $this->cli->link([(string) $job->id], []);
+    }
+
+    /**
+     * Issue #24: no subcommand declares an argument with the name of a WP-CLI
+     * global, which makes WP-CLI warn on every command.
+     */
+    public function testNoSubcommandRedeclaresAGlobalArgument(): void
+    {
+        $globals = [
+            'path', 'url', 'ssh', 'http', 'user', 'skip-plugins', 'skip-themes', 'skip-packages',
+            'require', 'exec', 'context', 'color', 'no-color', 'debug', 'prompt', 'quiet',
+        ];
+        $methods = (new \ReflectionClass(Command::class))->getMethods(\ReflectionMethod::IS_PUBLIC);
+        $checked = 0;
+        foreach ($methods as $method) {
+            $doc = (string) $method->getDocComment();
+            if (!str_contains($doc, '## OPTIONS')) {
+                continue;
+            }
+            $checked++;
+            preg_match_all('/^\s*\*\s*\[?--([a-z-]+)/m', $doc, $m);
+            self::assertSame([], array_values(array_intersect($m[1], $globals)), $method->getName());
+        }
+        self::assertGreaterThan(3, $checked);
     }
 
     public function testProfilesImportExport(): void
