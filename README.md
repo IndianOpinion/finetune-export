@@ -107,8 +107,10 @@ Per post: the **Exclude from training exports** switch in the editor. Per catego
 
 ### Capabilities
 
-- `finetune_export_run`: preview, count, run, download, delete your own jobs. Administrators get it on activation.
+- `finetune_export_run`: preview, count, run, download, delete your own jobs. Administrators get it on the first activation.
 - `finetune_export_sensitive`: unpublished or password-protected posts, turning off any redaction type or name source, the web root acknowledgement, acting on other users' jobs. Administrators on a single site; super admins only on multisite.
+
+Both are granted to the administrator role once, on the first activation. If you remove either from a role, deactivating and activating the plugin does not grant it again; uninstalling does reset it.
 
 ### Hooks
 

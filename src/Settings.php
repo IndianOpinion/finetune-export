@@ -18,9 +18,12 @@ final class Settings
     public const CANARY_OPTION = 'finetune_export_canary';
     public const COUNTS_OPTION = 'finetune_export_counts';
     public const DB_VERSION_OPTION = 'finetune_export_db_version';
+    /** Set once the administrator role has been given the capabilities. */
+    public const CAPS_GRANTED_OPTION = 'finetune_export_caps_granted';
     public const ALL_OPTIONS = [
         self::OPTION, self::PROFILES_OPTION, self::DEFAULT_PROFILE_OPTION, self::SECRET_OPTION,
         self::CANARY_OPTION, self::COUNTS_OPTION, self::DB_VERSION_OPTION, Jobs\OptionLock::OPTION,
+        self::CAPS_GRANTED_OPTION,
     ];
 
     public const LINK_TTL_MIN = 5;

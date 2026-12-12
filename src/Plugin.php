@@ -112,16 +112,36 @@ final class Plugin
 
     private static function activateSite(): void
     {
+        self::grantCapabilitiesOnce();
         self::instance()->installTables();
-        $role = get_role('administrator');
-        if ($role instanceof \WP_Role) {
-            $role->add_cap(self::CAP_RUN);
-            $role->add_cap(self::CAP_SENSITIVE);
-        }
         Settings::secret();
         if (!wp_next_scheduled(self::CRON_DAILY)) {
             wp_schedule_event(time() + 3600, 'daily', self::CRON_DAILY);
         }
+    }
+
+    /**
+     * Gives the administrator role both capabilities on the first activation
+     * only, so a capability an administrator later removes stays removed
+     * across deactivation and activation (issue #30). Uninstall deletes the
+     * marker with the capabilities, so a fresh install grants them again.
+     *
+     * A site that ran a version before this marker existed already has the
+     * schema version option: it was granted the capabilities then, and only
+     * the marker is written now.
+     */
+    private static function grantCapabilitiesOnce(): void
+    {
+        if (get_option(Settings::CAPS_GRANTED_OPTION) !== false) {
+            return;
+        }
+        $installedBefore = get_option(Settings::DB_VERSION_OPTION) !== false;
+        $role = get_role('administrator');
+        if (!$installedBefore && $role instanceof \WP_Role) {
+            $role->add_cap(self::CAP_RUN);
+            $role->add_cap(self::CAP_SENSITIVE);
+        }
+        update_option(Settings::CAPS_GRANTED_OPTION, '1', false);
     }
 
     /**
