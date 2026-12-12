@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A personal data exporter and eraser for job records, registered with WordPress's privacy tools. The export lists every job that names the user (created it, issued a link, cancelled, resumed, removed files, downloaded, with the IP when download IP logging is on). The eraser sets each reference to the user to user 0, drops the IP of their downloads and revokes their links, keeping the records and counts. The filter `finetune_export_privacy_erase` (default true) can keep the user ids as an audit trail instead. `JobRepository::all()` takes an offset for the paged requests (#25).
 - Redaction of Aadhaar numbers (`[AADHAAR]`): 12 digits, unbroken or 4-4-4, in ASCII or Indic-script digits, confirmed by the Verhoeff check digit or an Aadhaar keyword before the number; masked forms too. Lists of years and rupee amounts are left alone, and the Hindi `आधार पर` ("on the basis of") is not taken as the keyword (#12).
 - Redaction of PAN numbers (`[PAN]`): capitals with a valid holder-type letter, or after a PAN keyword an unbroken PAN in any case or a split one in capitals. The keyword `PAN` is case-sensitive, so "Peter Pan" and "pan masala" do not trigger it (#13). A GSTIN is replaced whole with `[PAN]`, because characters 3 to 12 of a GSTIN are the holder's PAN.
 - Both are on by default, including in profiles saved before this release, and turning either off needs `finetune_export_sensitive` like every other type.

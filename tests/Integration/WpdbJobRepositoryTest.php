@@ -35,6 +35,8 @@ final class WpdbJobRepositoryTest extends TestCase
         self::assertSame(['duplicate' => 2], $found->skipped);
         self::assertSame(4, $found->createdBy);
         self::assertSame([2, 1], array_map(static fn (Job $j): int => $j->id, $repo->all()));
+        self::assertSame([1], array_map(static fn (Job $j): int => $j->id, $repo->all(5, 1)), 'offset, for the privacy pages');
+        self::assertSame([2], array_map(static fn (Job $j): int => $j->id, $repo->all(1)));
         self::assertSame([1], array_map(static fn (Job $j): int => $j->id, $repo->inStates([Job::RUNNING])));
         self::assertSame([2], array_map(static fn (Job $j): int => $j->id, $repo->inStates([Job::QUEUED])));
 

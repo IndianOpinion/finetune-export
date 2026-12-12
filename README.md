@@ -110,6 +110,10 @@ Per post: the **Exclude from training exports** switch in the editor. Per catego
 - `finetune_export_run`: preview, count, run, download, delete your own jobs. Administrators get it on activation.
 - `finetune_export_sensitive`: unpublished or password-protected posts, turning off any redaction type or name source, the web root acknowledgement, acting on other users' jobs. Administrators on a single site; super admins only on multisite.
 
+### Personal data
+
+Job records name users: who created a job, who issued links, who cancelled or resumed it, who downloaded (with the IP address if `finetune_export_log_download_ip` is on). The plugin registers a personal data exporter and eraser with WordPress (Tools > Export Personal Data and Erase Personal Data). The export lists every job that names the user, with those entries. The eraser anonymises: each reference to the user becomes user 0, the IP addresses of their downloads are dropped and their links are revoked; the job records and their counts stay. Export files hold post content, not data about the requester, and are not touched.
+
 ### Hooks
 
 | Filter | Receives | Default |
@@ -128,6 +132,7 @@ Per post: the **Exclude from training exports** switch in the editor. Per catego
 | `finetune_export_batch_size` | int | 100 |
 | `finetune_export_link_ttl_max` | seconds | 604800 |
 | `finetune_export_log_download_ip` | bool | false |
+| `finetune_export_privacy_erase` | bool, user id | true; false keeps job records' user ids as an audit trail when a personal data erasure runs |
 | `finetune_export_strip_unknown_shortcodes` | bool | true |
 | `finetune_export_log` | handled, level, message, context | false (writes to `error_log`) |
 

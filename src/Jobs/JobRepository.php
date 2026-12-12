@@ -19,11 +19,11 @@ interface JobRepository
     public function find(int $id): ?Job;
 
     /**
-     * Newest first.
+     * Newest first, skipping the first $offset jobs.
      *
      * @return list<Job>
      */
-    public function all(int $limit = 100): array;
+    public function all(int $limit = 100, int $offset = 0): array;
 
     /**
      * @param list<string> $states

@@ -97,10 +97,15 @@ final class WpdbJobRepository implements JobRepository
         return is_array($row) ? $this->hydrate($row) : null;
     }
 
-    public function all(int $limit = 100): array
+    public function all(int $limit = 100, int $offset = 0): array
     {
         $rows = $this->db->get_results(
-            (string) $this->db->prepare('SELECT * FROM %i ORDER BY id DESC LIMIT %d', $this->jobs, $limit),
+            (string) $this->db->prepare(
+                'SELECT * FROM %i ORDER BY id DESC LIMIT %d OFFSET %d',
+                $this->jobs,
+                $limit,
+                max(0, $offset)
+            ),
             ARRAY_A
         );
         return array_map(fn (array $row): Job => $this->hydrate($row), is_array($rows) ? $rows : []);

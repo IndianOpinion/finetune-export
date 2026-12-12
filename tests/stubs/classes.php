@@ -319,10 +319,10 @@ class wpdb
             $row = $this->tables[$m[1]][(int) $m[2]] ?? null;
             return $row === null ? [] : [$row];
         }
-        if (preg_match('/SELECT \* FROM `(\w+)` ORDER BY id DESC LIMIT (\d+)/', $query, $m) === 1) {
+        if (preg_match('/SELECT \* FROM `(\w+)` ORDER BY id DESC LIMIT (\d+)(?: OFFSET (\d+))?/', $query, $m) === 1) {
             $rows = $this->tables[$m[1]] ?? [];
             krsort($rows);
-            return array_values(array_slice($rows, 0, (int) $m[2]));
+            return array_values(array_slice($rows, (int) ($m[3] ?? 0), (int) $m[2]));
         }
         if (preg_match('/SELECT \* FROM `(\w+)` WHERE state IN \(([^)]*)\) ORDER BY id ASC/', $query, $m) === 1) {
             $states = array_map(static fn (string $s): string => trim($s, " '"), explode(',', $m[2]));
