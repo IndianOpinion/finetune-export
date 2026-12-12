@@ -160,7 +160,9 @@ final class Plugin
             'type' => 'boolean',
             'single' => true,
             'default' => false,
-            'show_in_rest' => true,
+            // auth_callback gates writes only; the prepare callback keeps the
+            // value out of REST responses for everyone else (issue #27).
+            'show_in_rest' => ['prepare_callback' => [self::class, 'restOptOutValue']],
             'auth_callback' => static fn (): bool => current_user_can(self::CAP_RUN),
         ]);
         register_term_meta('category', self::TERM_OPTOUT_META, [
@@ -170,6 +172,16 @@ final class Plugin
             'show_in_rest' => false,
             'auth_callback' => static fn (): bool => current_user_can(self::CAP_RUN),
         ]);
+    }
+
+    /**
+     * The opt-out switch as REST shows it: its value to holders of the run
+     * capability, who see the switch in the editor, and null to everyone
+     * else, anonymous callers included.
+     */
+    public static function restOptOutValue(mixed $value): mixed
+    {
+        return current_user_can(self::CAP_RUN) ? $value : null;
     }
 
     /**

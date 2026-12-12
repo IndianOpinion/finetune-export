@@ -19,6 +19,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Security: the post meta `_finetune_export_exclude` (the "Exclude from training exports" switch) was readable through the REST API by anyone who could read the post, anonymous callers included, although only holders of `finetune_export_run` see the switch. It now carries a REST prepare callback that returns its value to holders of `finetune_export_run` and null to everyone else. Writes were already limited to them (#27).
 - A failed file operation in the export directory (for example a retention removal the file system refuses) now raises only the plugin's exception, with the reason, instead of also writing a PHP warning to the log. `composer test` passes for non-root users again (#9).
 - Phone redaction now replaces numbers written in Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada or Malayalam digits (for example `मोबाइल ९८७६५४३२१०`), which were left in the export. The currency guard also works after Indic text (`स्वीकृत ₹ 4500000000` is no longer replaced) and knows `रु.`, `रुपये`, `টাকা` and `৳`.
 - Phone redaction now replaces an Indian mobile number written with the country code and no plus (`919876543210`, `91 98765 43210`, `91-9876543210`), which was left in the export. Twelve digits count only in that shape; groups of four (`9198 7654 3216`) are left to the Aadhaar check.
