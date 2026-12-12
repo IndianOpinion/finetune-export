@@ -80,6 +80,7 @@ final class IndianIdRedactionTest extends TestCase
         self::assertSame('0123456789', AadhaarRule::asciiDigits('০১২৩৪৫৬৭৮৯'));
         self::assertSame('0123456789', AadhaarRule::asciiDigits('௦௧௨௩௪௫௬௭௮௯'));
         self::assertSame('5', AadhaarRule::asciiDigits('5-٩'), 'Arabic-Indic digits are not accepted');
+        self::assertSame('234567890124', AadhaarRule::asciiDigits('２３４５ ６７８９ ０１２４'), 'fullwidth');
     }
 
     public function testLeadStartsOnAWholeCharacter(): void
@@ -147,6 +148,23 @@ final class IndianIdRedactionTest extends TestCase
             'keyword with a case ending' => ['आधार-कार्ड २३४५ ६७८९ ०१२३', 'आधार-कार्ड [AADHAAR]'],
             'unbroken years that pass, keyword' => ['Aadhaar 202320242025', 'Aadhaar [AADHAAR]'],
             'CJK text around, valid' => ['身份证号码 2345 6789 0124', '身份证号码 [AADHAAR]'],
+            // Issue #26: keyword-labelled numbers split loosely.
+            'keyword, line breaks' => ["Aadhaar 2345\n6789\n0124 end.", 'Aadhaar [AADHAAR] end.'],
+            'keyword, line breaks, check digit wrong' => ["Aadhaar 2345\n6789\n0123 end.", 'Aadhaar [AADHAAR] end.'],
+            'keyword, CRLF line breaks' => ["Aadhaar 2345\r\n6789\r\n0124", 'Aadhaar [AADHAAR]'],
+            'keyword, hyphen then space' => ['Aadhaar 2345-6789 0124 end.', 'Aadhaar [AADHAAR] end.'],
+            'keyword, space then hyphen' => ['Aadhaar 2345 6789-0124', 'Aadhaar [AADHAAR]'],
+            'keyword, two spaces' => ['Aadhaar 2345  6789  0124', 'Aadhaar [AADHAAR]'],
+            'keyword, spaced hyphens' => ['Aadhaar 2345 - 6789 - 0123', 'Aadhaar [AADHAAR]'],
+            'keyword, space and no-break space' => ["Aadhaar: 2345 \u{00A0}6789 \u{00A0}0124 end.", 'Aadhaar: [AADHAAR] end.'],
+            'keyword, zero-width spaces' => ["Aadhaar 2345\u{200B}6789\u{200B}0124", 'Aadhaar [AADHAAR]'],
+            'keyword, tabs' => ["UID\t2345\t6789\t0123", "UID\t[AADHAAR]"],
+            'keyword, Devanagari, mixed' => ["आधार २३४५-६७८९ ०१२३", 'आधार [AADHAAR]'],
+            'fullwidth digits, keyword' => ['Aadhaar ２３４５ ６７８９ ０１２３', 'Aadhaar [AADHAAR]'],
+            'fullwidth digits, valid' => ['２３４５ ６７８９ ０１２４', '[AADHAAR]'],
+            'keyword on the line before' => ["Aadhaar:\n2345 6789 0123", "Aadhaar:\n[AADHAAR]"],
+            'keyword on the line before, loose' => ["Aadhaar:\n2345\n6789\n0123", "Aadhaar:\n[AADHAAR]"],
+            'a number on the next line' => ["Aadhaar 2345\n6789\n0123\n2024 issued", "Aadhaar [AADHAAR]\n2024 issued"],
         ];
     }
 
@@ -203,6 +221,16 @@ final class IndianIdRedactionTest extends TestCase
             'card number with a valid tail group' => ['Card 4111 2345 6789 0124 declined.'],
             'card number with a valid head group' => ['Card 2345 6789 0124 1111 declined.'],
             'CJK years' => ['2023年 2024年 2025年'],
+            // Issue #26: loose splits count only after the keyword, and the
+            // usual guards still apply to them.
+            'line breaks, valid, no keyword' => ["Totals\n2345\n6789\n0124"],
+            'two spaces, valid, no keyword' => ['Ref 2345  6789  0124 only.'],
+            'keyword two lines up' => ["Aadhaar\n\n2345 6789 0123"],
+            'keyword, loose card number' => ['Aadhaar card 2345 6789-0123 4567 declined.'],
+            'keyword, loose years' => ["Aadhaar data 2022\n2023\n2024"],
+            'keyword, loose, after a rupee sign' => ['Aadhaar fee ₹ 2345 6789-0123'],
+            'keyword, loose, too many separators' => ['Aadhaar 2345     6789     0123'],
+            'fullwidth digits, check digit wrong, no keyword' => ['２３４５ ６７８９ ０１２３'],
         ];
     }
 

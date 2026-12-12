@@ -92,6 +92,21 @@ final class RecordTest extends TestCase
     }
 
     /**
+     * Issue #26: an Aadhaar number typed with <br> between its groups, or
+     * with mixed separators, is redacted through the whole pipeline.
+     */
+    public function testAadhaarSplitByLineBreaksIsRedacted(): void
+    {
+        \WpStub::addPost(['ID' => 1, 'post_title' => 'ID test', 'post_content' =>
+            '<!-- wp:paragraph --><p>Case D: Aadhaar 2345<br>6789<br>0124 end.</p><!-- /wp:paragraph -->'
+            . '<!-- wp:paragraph --><p>Case I: Aadhaar 2345-6789 0124 end.</p><!-- /wp:paragraph -->'
+            . '<!-- wp:paragraph --><p>Case E: Aadhaar: 2345 &nbsp;6789 &nbsp;0124 end.</p><!-- /wp:paragraph -->']);
+        $content = (string) $this->pipeline($this->profile())->process(1)->record['messages'][1]['content'];
+        self::assertStringNotContainsString('6789', $content);
+        self::assertSame(3, substr_count($content, '[AADHAAR]'));
+    }
+
+    /**
      * Aadhaar and PAN are redacted by the default profile, including a
      * profile saved before the two types existed (issues #12 and #13).
      */
