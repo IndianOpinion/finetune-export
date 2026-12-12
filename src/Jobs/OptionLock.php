@@ -18,7 +18,9 @@ use IndianOpinion\FinetuneExport\Support\Clock;
  * two requests take over an expired lock at once.
  *
  * Each lock instance has its own owner token: a second request for the same
- * job waits instead of running the same batch twice.
+ * job waits instead of running the same batch twice, and a request whose
+ * batch overran the expiry cannot release the lock of the request that took
+ * it over (issue #33).
  */
 final class OptionLock implements Lock
 {
@@ -70,14 +72,30 @@ final class OptionLock implements Lock
         return false;
     }
 
+    /**
+     * Deletes the row when it is this instance's lock for the job. A lock for
+     * the job held by another instance is deleted only once it has expired
+     * (the stall check frees a dead job's lock that way); a live one belongs
+     * to the request that took it over and stays. An unreadable row is
+     * deleted. The delete is conditioned on the exact value read.
+     */
     public function release(int $jobId): void
     {
         $stored = $this->read();
-        $current = $stored === null ? null : self::decode($stored);
-        if ($stored !== null && ($current === null || $current['job'] === $jobId)) {
-            $this->db->delete($this->db->options, ['option_name' => self::OPTION, 'option_value' => $stored], ['%s', '%s']);
-            $this->forgetCache();
+        if ($stored === null) {
+            return;
         }
+        $current = self::decode($stored);
+        if ($current !== null) {
+            if ($current['job'] !== $jobId) {
+                return;
+            }
+            if ($current['owner'] !== $this->owner && $current['expires'] >= $this->clock->now()) {
+                return;
+            }
+        }
+        $this->db->delete($this->db->options, ['option_name' => self::OPTION, 'option_value' => $stored], ['%s', '%s']);
+        $this->forgetCache();
     }
 
     public function holder(): ?int

@@ -147,6 +147,35 @@ final class HardeningTest extends TestCase
         self::assertTrue($a->acquire(1, Exporter::LOCK_TTL));
     }
 
+    /**
+     * Issue #33: a request whose batch overran the expiry, and whose lock was
+     * taken over for the same job, cannot release the new holder's lock.
+     */
+    public function testOverrunHolderCannotReleaseTakeoverLock(): void
+    {
+        global $wpdb;
+        $a = new OptionLock($this->clock, $wpdb);
+        $b = new OptionLock($this->clock, $wpdb);
+        $c = new OptionLock($this->clock, $wpdb);
+        self::assertTrue($a->acquire(77, Exporter::LOCK_TTL));
+        $this->clock->advance(Exporter::LOCK_TTL + 1);
+        self::assertTrue($b->acquire(77, Exporter::LOCK_TTL), 'takeover of the expired lock');
+        $a->release(77);
+        self::assertSame(77, $a->holder(), 'the takeover lock survives the overrun release');
+        self::assertFalse($c->acquire(77, Exporter::LOCK_TTL), 'no third request runs the same job');
+        self::assertFalse($a->acquire(77, Exporter::LOCK_TTL), 'nor the overrun one');
+
+        // Another instance frees the job's lock only once it has expired.
+        $c->release(77);
+        self::assertSame(77, $c->holder());
+        $this->clock->advance(Exporter::LOCK_TTL + 1);
+        $c->release(77);
+        self::assertNull($c->holder());
+        self::assertTrue($c->acquire(77, Exporter::LOCK_TTL));
+        $c->release(77);
+        self::assertTrue($a->acquire(77, Exporter::LOCK_TTL), 'the owner released its own lock at once');
+    }
+
     /** Deleting files of a stalled job would let a resume write into a removed file. */
     public function testStalledJobFilesCannotBeDeleted(): void
     {
