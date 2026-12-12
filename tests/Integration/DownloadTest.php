@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace IndianOpinion\FinetuneExport\Tests\Integration;
 
 use IndianOpinion\FinetuneExport\Jobs\Job;
+use IndianOpinion\FinetuneExport\PermissionDenied;
 use IndianOpinion\FinetuneExport\Plugin;
 use IndianOpinion\FinetuneExport\Rest\DownloadHandler;
 use IndianOpinion\FinetuneExport\Rest\RestController;
@@ -161,6 +162,61 @@ final class DownloadTest extends TestCase
         $token = $this->token(2);
         \WpStub::$caps[2] = [];
         self::assertSame(404, $this->download($token, 2)->status);
+    }
+
+    /**
+     * Issue #31: an export made with sensitive settings needs the sensitive
+     * capability at link issue and at every download, so removing it cuts off
+     * links already issued; a plain export still works with the run cap alone.
+     */
+    public function testSensitiveExportNeedsSensitiveCapability(): void
+    {
+        \WpStub::addUser(4, 'Editor Four', [Plugin::CAP_RUN, Plugin::CAP_SENSITIVE]);
+        $exporter = $this->plugin->exporter();
+        $sensitive = $exporter->runForeground(
+            $exporter->start($this->profile(['include_password_protected' => true]), 1)->id
+        );
+        self::assertSame(['include_password_protected'], $sensitive->sensitiveChoices());
+        self::assertSame([], $this->job->sensitiveChoices());
+
+        $issue = function (int $jobId, int $user): string {
+            $url = $this->plugin->links()->issue($jobId, $user, 3600)['url'];
+            return substr($url, strrpos($url, '/') + 1);
+        };
+        $before = $issue($sensitive->id, 4);
+        $plain = $issue($this->job->id, 4);
+        self::assertSame(200, $this->download($before, 4)->status);
+
+        \WpStub::$caps[4] = [Plugin::CAP_RUN];
+        $refused = $this->download($before, 4);
+        self::assertSame(404, $refused->status);
+        self::assertSame(DownloadHandler::NOT_FOUND_BODY, $refused->body());
+        $outcomes = array_column((array) $this->jobs->find($sensitive->id)?->downloads, 'outcome');
+        self::assertSame(['success', 'no_sensitive_capability'], $outcomes);
+        self::assertSame(200, $this->download($plain, 4)->status, 'a plain export needs only the run capability');
+        self::assertSame(200, $this->download($issue($this->job->id, 4), 4)->status);
+
+        try {
+            $issue($sensitive->id, 4);
+            self::fail('a link to a sensitive export was issued without the sensitive capability');
+        } catch (PermissionDenied $e) {
+            self::assertStringContainsString('finetune_export_sensitive', $e->getMessage());
+        }
+        $this->expectException(PermissionDenied::class);
+        $issue($sensitive->id, 2);
+    }
+
+    /** Issue #31: a stored profile that no longer validates counts as sensitive. */
+    public function testInvalidStoredProfileCountsAsSensitive(): void
+    {
+        $token = $this->token(2);
+        $job = $this->jobs->find($this->job->id);
+        self::assertNotNull($job);
+        $job->profile['statuses'] = ['no-such-status'];
+        $this->jobs->save($job);
+        self::assertSame(['invalid_profile'], $job->sensitiveChoices());
+        self::assertSame(404, $this->download($token, 2)->status);
+        self::assertSame(200, $this->download($this->token(1), 1)->status);
     }
 
     /** Test 66 and 93: revoked links and links to removed files give 404. */

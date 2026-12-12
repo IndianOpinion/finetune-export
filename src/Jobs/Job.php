@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace IndianOpinion\FinetuneExport\Jobs;
 
+use IndianOpinion\FinetuneExport\FinetuneExportException;
+use IndianOpinion\FinetuneExport\Profile;
+
 /**
  * One run of a profile (PRD section 4.10). Holds counters, statistics, the
  * redaction report, file state, link nonces and history. Never post text.
@@ -176,6 +179,22 @@ final class Job
         return $this->kind === self::KIND_EXPORT
             && $this->state === self::COMPLETE
             && $this->fileState($kind) === 'present';
+    }
+
+    /**
+     * The sensitive choices of the profile this job ran with (section 5.6).
+     * A stored profile that no longer validates counts as sensitive, so a
+     * check built on this fails closed.
+     *
+     * @return list<string>
+     */
+    public function sensitiveChoices(): array
+    {
+        try {
+            return Profile::fromArray($this->profile)->sensitiveChoices();
+        } catch (FinetuneExportException $e) {
+            return ['invalid_profile'];
+        }
     }
 
     /**
