@@ -282,6 +282,22 @@ namespace {
         return WpStub::$users[$id] ?? false;
     }
 
+    function get_user_by(string $field, int|string $value): WP_User|false
+    {
+        foreach (WpStub::$users as $user) {
+            $match = match ($field) {
+                'email' => strtolower($user->user_email) === strtolower((string) $value),
+                'id', 'ID' => $user->ID === (int) $value,
+                'login' => $user->user_login === (string) $value,
+                default => false,
+            };
+            if ($match) {
+                return $user;
+            }
+        }
+        return false;
+    }
+
     /** @return list<WP_User> */
     function get_users(array $args = []): array
     {

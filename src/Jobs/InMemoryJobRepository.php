@@ -35,12 +35,12 @@ final class InMemoryJobRepository implements JobRepository
         return isset($this->rows[$id]) ? Job::fromArray($this->rows[$id]) : null;
     }
 
-    public function all(int $limit = 100): array
+    public function all(int $limit = 100, int $offset = 0): array
     {
         $ids = array_keys($this->rows);
         rsort($ids);
         $out = [];
-        foreach (array_slice($ids, 0, $limit) as $id) {
+        foreach (array_slice($ids, max(0, $offset), $limit) as $id) {
             $out[] = Job::fromArray($this->rows[$id]);
         }
         return $out;

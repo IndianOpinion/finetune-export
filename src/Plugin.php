@@ -89,6 +89,7 @@ final class Plugin
         add_filter('site_status_tests', [new Admin\SiteHealth($this), 'register']);
         (new Admin\AdminScreen($this))->register();
         (new Admin\OptOut())->register();
+        (new Admin\Privacy($this))->register();
         if (defined('WP_CLI') && constant('WP_CLI') && class_exists('\WP_CLI')) {
             \WP_CLI::add_command('finetune-export', new Cli\Command($this));
         }
