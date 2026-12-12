@@ -25,6 +25,35 @@ final class LifecycleTest extends TestCase
         self::assertSame(WpdbJobRepository::SCHEMA_VERSION, get_option(Settings::DB_VERSION_OPTION));
     }
 
+    /**
+     * Issue #29: the admin_init upgrade runs only for a user who can activate
+     * plugins or run exports, never for anonymous admin-ajax requests or
+     * subscribers.
+     */
+    public function testUpgradeOnAdminInitNeedsACapability(): void
+    {
+        $plugin = new Plugin($this->clock, $this->jobs);
+        \WpStub::addUser(2, 'Subscriber');
+        \WpStub::addUser(3, 'Admin', ['activate_plugins']);
+        \WpStub::addUser(4, 'Exporter', [Plugin::CAP_RUN]);
+
+        \WpStub::$currentUser = 0;
+        $plugin->maybeUpgrade();
+        self::assertFalse(get_option(Settings::DB_VERSION_OPTION), 'anonymous request');
+        \WpStub::$currentUser = 2;
+        $plugin->maybeUpgrade();
+        self::assertFalse(get_option(Settings::DB_VERSION_OPTION), 'subscriber');
+
+        \WpStub::$currentUser = 3;
+        $plugin->maybeUpgrade();
+        self::assertSame(WpdbJobRepository::SCHEMA_VERSION, get_option(Settings::DB_VERSION_OPTION));
+
+        update_option(Settings::DB_VERSION_OPTION, '0');
+        \WpStub::$currentUser = 4;
+        $plugin->maybeUpgrade();
+        self::assertSame(WpdbJobRepository::SCHEMA_VERSION, get_option(Settings::DB_VERSION_OPTION));
+    }
+
     /** Test 95: deactivation clears scheduled events only. */
     public function testDeactivation(): void
     {
