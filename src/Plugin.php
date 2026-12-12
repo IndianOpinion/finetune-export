@@ -86,6 +86,7 @@ final class Plugin
         add_action(self::CRON_STEP, [$this, 'cronStep'], 10, 2);
         add_action(self::CRON_DAILY, [$this, 'daily']);
         add_action('admin_init', [$this, 'maybeUpgrade']);
+        add_filter('wpmu_drop_tables', [$this, 'dropSiteTables'], 10, 2);
         add_filter('site_status_tests', [new Admin\SiteHealth($this), 'register']);
         (new Admin\AdminScreen($this))->register();
         (new Admin\OptOut())->register();
@@ -152,6 +153,26 @@ final class Plugin
         if (get_option(Settings::DB_VERSION_OPTION) !== WpdbJobRepository::SCHEMA_VERSION) {
             $this->installTables();
         }
+    }
+
+    /**
+     * Multisite: when a site is deleted, core drops the tables this filter
+     * returns, so the site's job and hash tables go with it (issue #32).
+     * Export files are not removed here, as on uninstall.
+     *
+     * @param list<string> $tables
+     * @return list<string>
+     */
+    public function dropSiteTables(array $tables, int $siteId = 0): array
+    {
+        global $wpdb;
+        $prefix = $siteId > 0 ? $wpdb->get_blog_prefix($siteId) : $wpdb->prefix;
+        foreach (WpdbJobRepository::TABLES as $table) {
+            if (!in_array($prefix . $table, $tables, true)) {
+                $tables[] = $prefix . $table;
+            }
+        }
+        return $tables;
     }
 
     public function registerMeta(): void

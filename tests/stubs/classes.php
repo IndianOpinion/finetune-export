@@ -182,6 +182,12 @@ class wpdb
         return $previous;
     }
 
+    public function get_blog_prefix(?int $siteId = null): string
+    {
+        $siteId ??= WpStub::$blogId;
+        return $siteId > 1 ? $this->prefix . $siteId . '_' : $this->prefix;
+    }
+
     public function get_charset_collate(): string
     {
         return 'DEFAULT CHARSET=utf8mb4';

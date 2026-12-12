@@ -25,6 +25,27 @@ final class LifecycleTest extends TestCase
         self::assertSame(WpdbJobRepository::SCHEMA_VERSION, get_option(Settings::DB_VERSION_OPTION));
     }
 
+    /**
+     * Issue #32: deleting a site on multisite drops that site's tables, and
+     * only those.
+     */
+    public function testDeletedSiteTablesAreDropped(): void
+    {
+        $plugin = new Plugin($this->clock, $this->jobs);
+        $plugin->register();
+        $core = ['wp_3_posts', 'wp_3_options'];
+        self::assertSame(
+            ['wp_3_posts', 'wp_3_options', 'wp_3_finetune_export_jobs', 'wp_3_finetune_export_hashes'],
+            apply_filters('wpmu_drop_tables', $core, 3)
+        );
+        self::assertSame(
+            ['wp_12_finetune_export_jobs', 'wp_12_finetune_export_hashes'],
+            apply_filters('wpmu_drop_tables', [], 12)
+        );
+        $twice = $plugin->dropSiteTables(['wp_3_finetune_export_jobs'], 3);
+        self::assertSame(['wp_3_finetune_export_jobs', 'wp_3_finetune_export_hashes'], $twice, 'no duplicates');
+    }
+
     /** Test 95: deactivation clears scheduled events only. */
     public function testDeactivation(): void
     {
