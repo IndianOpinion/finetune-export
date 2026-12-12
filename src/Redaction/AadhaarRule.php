@@ -10,9 +10,9 @@ namespace IndianOpinion\FinetuneExport\Redaction;
  * A candidate is 12 digits, written either unbroken or as 4-4-4 groups with
  * the same separator twice (space, no-break space, thin space, a hyphen, a
  * figure dash or an en dash, which word processors put between digits).
- * Digits may be ASCII or any of the common Indic scripts (Devanagari,
- * Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam);
- * one number may mix them.
+ * Digits may be ASCII, fullwidth, or any of the common Indic scripts
+ * (Devanagari, Bengali, Gurmukhi, Gujarati, Odia, Tamil, Telugu, Kannada,
+ * Malayalam); one number may mix them.
  *
  * A candidate is replaced when either
  * - its first digit is 2 to 9 and the Verhoeff check digit is right (every
@@ -22,8 +22,16 @@ namespace IndianOpinion\FinetuneExport\Redaction;
  *   Indic script) is within 40 characters before it. A typed-in or invented
  *   number next to the word is still meant as one. The Indic word must stand
  *   alone (आधारभूत, "basic", does not count), and the Hindi phrase आधार पर
- *   ("on the basis of") does not count. After the keyword, dots also count
- *   as a group separator, and the number may be glued to the keyword.
+ *   ("on the basis of") does not count. The keyword may sit on the line
+ *   before the number (one line break, as a `<br>` leaves it). After the
+ *   keyword, dots also count as a group separator, and the number may be
+ *   glued to the keyword.
+ *
+ * After the keyword the groups may also be split loosely: each separator a
+ * run of up to four spaces, tabs, line breaks, zero-width characters,
+ * hyphens, dashes or dots, in any mix (2345 6789-0124, 2345<br>6789<br>0124,
+ * 2345  6789  0124). Without the keyword a mixed or loose split is left
+ * alone, because columns and lists of four-digit numbers are common.
  *
  * Masked forms (XXXX XXXX 1234, with X, x, * or bullet as the mask) are
  * replaced too: the last four digits are still part of an identity number.
@@ -39,10 +47,10 @@ namespace IndianOpinion\FinetuneExport\Redaction;
 final class AadhaarRule implements RedactionRule
 {
     /** First code point (digit zero) of each digit block accepted besides ASCII. */
-    private const ZEROS = [0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6, 0x0D66];
+    private const ZEROS = [0x0966, 0x09E6, 0x0A66, 0x0AE6, 0x0B66, 0x0BE6, 0x0C66, 0x0CE6, 0x0D66, 0xFF10];
 
     private const DIGIT = '[0-9\x{0966}-\x{096F}\x{09E6}-\x{09EF}\x{0A66}-\x{0A6F}\x{0AE6}-\x{0AEF}'
-        . '\x{0B66}-\x{0B6F}\x{0BE6}-\x{0BEF}\x{0C66}-\x{0C6F}\x{0CE6}-\x{0CEF}\x{0D66}-\x{0D6F}]';
+        . '\x{0B66}-\x{0B6F}\x{0BE6}-\x{0BEF}\x{0C66}-\x{0C6F}\x{0CE6}-\x{0CEF}\x{0D66}-\x{0D6F}\x{FF10}-\x{FF19}]';
     private const MASK = '[Xx*\x{2022}]';
     /** Group separator of a masked form. */
     private const SEP = '([ \x{00A0}\x{2009}\x{202F}\-\x{2010}-\x{2013}]?)';
@@ -53,6 +61,16 @@ final class AadhaarRule implements RedactionRule
     /** The same without the spaces: these always join. */
     private const HARD_JOIN = '[\-\x{2010}-\x{2013}.,\/:]';
     private const SPACE = '[ \x{00A0}\x{2009}\x{202F}]';
+    /**
+     * One character of a loose group separator, accepted only after the
+     * keyword: spaces, tabs, line breaks, zero-width characters, hyphens,
+     * dashes and dots.
+     */
+    private const LOOSE = '[ \t\r\n\x{00A0}\x{2009}\x{202F}\x{200B}-\x{200D}\x{2060}\x{FEFF}\-\x{2010}-\x{2013}.]';
+    /** LOOSE without the line breaks. */
+    private const LOOSE_INLINE = '[ \t\x{00A0}\x{2009}\x{202F}\x{200B}-\x{200D}\x{2060}\x{FEFF}\-\x{2010}-\x{2013}.]';
+    /** The keyword within 40 characters before, across at most one line break. */
+    private const KEYWORD_NEAR = '(?=[\s\S]{0,40}\z)[^\n]*(?:\n[^\n]*)?\z';
     /**
      * The keyword. Latin forms must not touch other Latin letters; Indic forms
      * must not touch other letters or vowel signs, and आधार पर ("on the basis
@@ -130,6 +148,27 @@ final class AadhaarRule implements RedactionRule
         if ($text === null) {
             throw new \IndianOpinion\FinetuneExport\RegexLimitExceeded('Aadhaar pattern failed: ' . preg_last_error_msg());
         }
+
+        // Second pass, keyword only: groups split by line breaks, runs of
+        // spaces, zero-width characters or a mix of separators (issue #26).
+        $l = self::LOOSE . '{1,4}';
+        $loose = '/' . $fullBefore . $d . '{4}' . $l . $d . '{4}' . $l . $d . '{4}' . $fullAfter . '/u';
+        $text = preg_replace_callback(
+            $loose,
+            function (array $x) use ($text, $context): string {
+                [$candidate, $offset] = $x[0];
+                $lead = Redactor::lead($text, $offset);
+                $tail = substr($text, $offset + strlen($candidate), 64);
+                return $this->isAadhaar($candidate, ' ', $lead, $tail, true) ? $context->placeholder('aadhaar') : $candidate;
+            },
+            $text,
+            -1,
+            $count,
+            PREG_OFFSET_CAPTURE
+        );
+        if ($text === null) {
+            throw new \IndianOpinion\FinetuneExport\RegexLimitExceeded('Aadhaar pattern failed: ' . preg_last_error_msg());
+        }
         return new RedactionResult($text);
     }
 
@@ -174,11 +213,15 @@ final class AadhaarRule implements RedactionRule
      * @param string $separator The group separator, or '' for an unbroken number.
      * @param string $lead      Text before the candidate.
      * @param string $tail      Text after the candidate (may end inside a character).
+     * @param bool   $loose     A loosely split candidate: only the keyword makes it one.
      */
-    private function isAadhaar(string $candidate, string $separator, string $lead, string $tail): bool
+    private function isAadhaar(string $candidate, string $separator, string $lead, string $tail, bool $loose = false): bool
     {
         $d = self::DIGIT;
-        $s = self::SPACE;
+        // A loose candidate is joined to a neighbouring group by the same
+        // characters as its own groups, except a line break: a number on the
+        // next line is a separate one.
+        $s = $loose ? self::LOOSE_INLINE . '{1,4}' : self::SPACE;
         if (preg_match(self::CURRENCY, $lead) === 1 || preg_match(self::CURRENCY_AFTER, $tail) === 1) {
             return false;
         }
@@ -194,7 +237,10 @@ final class AadhaarRule implements RedactionRule
         ) {
             return false;
         }
-        $keyword = preg_match('/' . self::KEYWORD_PART . '[^\n]{0,40}$/iu', $lead) === 1;
+        $keyword = preg_match('/' . self::KEYWORD_PART . self::KEYWORD_NEAR . '/iu', $lead) === 1;
+        if ($loose && !$keyword) {
+            return false;
+        }
         // Glued to a letter: only the keyword itself may touch it.
         if (preg_match('/[\p{L}\p{M}]$/uD', $lead) === 1 && preg_match('/' . self::KEYWORD_PART . '$/iuD', $lead) !== 1) {
             return false;
