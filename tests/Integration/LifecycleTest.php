@@ -25,6 +25,39 @@ final class LifecycleTest extends TestCase
         self::assertSame(WpdbJobRepository::SCHEMA_VERSION, get_option(Settings::DB_VERSION_OPTION));
     }
 
+    /** Issue #44: a partial migration is not stamped, and is retried. */
+    public function testAPartialMigrationIsNotStampedAndIsRetried(): void
+    {
+        global $wpdb;
+        Plugin::setInstance(new Plugin($this->clock, $this->jobs));
+        Plugin::activate();
+        $repo = new WpdbJobRepository($wpdb);
+        self::assertSame([], $repo->missingColumns());
+
+        // A pre-upgrade schema without `data`, and DDL that cannot add it.
+        $wpdb->columns['wp_finetune_export_jobs'] = array_values(array_diff($wpdb->columns['wp_finetune_export_jobs'], ['data']));
+        update_option(Settings::DB_VERSION_OPTION, '0', false);
+        $wpdb->failColumns = ['wp_finetune_export_jobs.data'];
+        Plugin::instance()->maybeUpgrade();
+        self::assertSame(['wp_finetune_export_jobs.data'], $repo->missingColumns());
+        self::assertSame('0', get_option(Settings::DB_VERSION_OPTION), 'not stamped while a column is missing');
+
+        // DDL works again: the next admin load adds the column, then stamps.
+        $wpdb->failColumns = [];
+        Plugin::instance()->maybeUpgrade();
+        self::assertSame([], $repo->missingColumns());
+        self::assertSame(WpdbJobRepository::SCHEMA_VERSION, get_option(Settings::DB_VERSION_OPTION));
+    }
+
+    public function testActivationDoesNotStampWhenATableIsMissing(): void
+    {
+        global $wpdb;
+        $wpdb->failColumns = ['wp_finetune_export_hashes.job_id', 'wp_finetune_export_hashes.hash', 'wp_finetune_export_hashes.post_id'];
+        Plugin::setInstance(new Plugin($this->clock, $this->jobs));
+        Plugin::activate();
+        self::assertFalse(get_option(Settings::DB_VERSION_OPTION));
+    }
+
     /** Test 95: deactivation clears scheduled events only. */
     public function testDeactivation(): void
     {

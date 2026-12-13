@@ -144,7 +144,11 @@ final class Plugin
         foreach ($repo->schema() as $sql) {
             dbDelta($sql);
         }
-        update_option(Settings::DB_VERSION_OPTION, WpdbJobRepository::SCHEMA_VERSION, false);
+        // Stamp the version only when every column exists, so a failed or
+        // partial migration is retried on the next admin load.
+        if ($repo->missingColumns() === []) {
+            update_option(Settings::DB_VERSION_OPTION, WpdbJobRepository::SCHEMA_VERSION, false);
+        }
     }
 
     public function maybeUpgrade(): void
