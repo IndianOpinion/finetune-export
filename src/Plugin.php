@@ -81,7 +81,9 @@ final class Plugin
     {
         add_action('init', [$this, 'registerMeta']);
         add_filter('posts_where', [$this, 'filterPostsWhere'], 10, 2);
-        add_filter('map_meta_cap', [$this, 'mapMetaCap'], 10, 4);
+        // Last in the chain, so another map_meta_cap callback cannot undo the
+        // multisite denial of the sensitive capability (issue #45).
+        add_filter('map_meta_cap', [$this, 'mapMetaCap'], PHP_INT_MAX, 4);
         add_action('rest_api_init', [new Rest\RestController($this), 'register']);
         add_action(self::CRON_STEP, [$this, 'cronStep'], 10, 2);
         add_action(self::CRON_DAILY, [$this, 'daily']);
