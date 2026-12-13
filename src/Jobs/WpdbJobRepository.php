@@ -15,6 +15,12 @@ final class WpdbJobRepository implements JobRepository
 {
     public const SCHEMA_VERSION = '1';
 
+    /** Every column schema() creates, by table suffix. */
+    public const COLUMNS = [
+        'finetune_export_jobs' => ['id', 'kind', 'state', 'created_by', 'created_at', 'updated_at', 'data'],
+        'finetune_export_hashes' => ['job_id', 'hash', 'post_id'],
+    ];
+
     private string $jobs;
     private string $hashes;
 
@@ -61,6 +67,29 @@ final class WpdbJobRepository implements JobRepository
   PRIMARY KEY  (job_id,hash)
 ) {$charset};",
         ];
+    }
+
+    /**
+     * Columns schema() should have created that the database does not have,
+     * as "table.column". Every column of a missing table is listed. dbDelta
+     * reports no failure, so this is how a partial migration is noticed.
+     *
+     * @return list<string>
+     */
+    public function missingColumns(): array
+    {
+        $missing = [];
+        foreach (self::COLUMNS as $suffix => $columns) {
+            $table = $this->db->prefix . $suffix;
+            $exists = $this->db->get_var($this->db->prepare('SHOW TABLES LIKE %s', $this->db->esc_like($table))) === $table;
+            $present = $exists ? $this->db->get_col($this->db->prepare('SHOW COLUMNS FROM %i', $table)) : [];
+            foreach ($columns as $column) {
+                if (!in_array($column, $present, true)) {
+                    $missing[] = $table . '.' . $column;
+                }
+            }
+        }
+        return $missing;
     }
 
     public function insert(Job $job): Job

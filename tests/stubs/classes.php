@@ -174,6 +174,34 @@ class wpdb
     public array $queries = [];
     /** @var array<string, int> */
     private array $autoIncrement = [];
+    /**
+     * Columns of each table dbDelta has created, for SHOW TABLES and SHOW
+     * COLUMNS.
+     *
+     * @var array<string, list<string>>
+     */
+    public array $columns = [];
+    /**
+     * "table.column" entries dbDelta fails to add, as denied or skipped
+     * DDL would.
+     *
+     * @var list<string>
+     */
+    public array $failColumns = [];
+
+    public function esc_like(string $text): string
+    {
+        return addcslashes($text, '_%\\');
+    }
+
+    /** @return list<string> */
+    public function get_col(string $query): array
+    {
+        if (preg_match('/^SHOW COLUMNS FROM `(\w+)`/', $query, $m) === 1) {
+            return $this->columns[$m[1]] ?? [];
+        }
+        return [];
+    }
 
     public function suppress_errors(bool $suppress = true): bool
     {
@@ -283,6 +311,11 @@ class wpdb
 
     public function get_var(string $query): ?string
     {
+        if (preg_match('/^SHOW TABLES LIKE \'(.+)\'$/', $query, $m) === 1) {
+            // Undo prepare()'s addslashes, then the esc_like() escapes.
+            $name = (string) preg_replace('/\\\\(.)/', '$1', stripslashes($m[1]));
+            return isset($this->columns[$name]) ? $name : null;
+        }
         if (preg_match('/SELECT option_value FROM `(\w+)` WHERE option_name = \'(\w+)\'/', $query, $m) === 1) {
             $row = $this->tables[$m[1]][$m[2]] ?? null;
             return $row === null ? null : (string) $row['option_value'];
@@ -306,7 +339,7 @@ class wpdb
             return 1;
         }
         if (preg_match('/DROP TABLE IF EXISTS `(\w+)`/', $query, $m) === 1) {
-            unset($this->tables[$m[1]]);
+            unset($this->tables[$m[1]], $this->columns[$m[1]]);
             return true;
         }
         return true;

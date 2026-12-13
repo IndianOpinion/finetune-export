@@ -508,8 +508,27 @@ namespace {
     {
     }
 
+    /**
+     * Records the columns of a CREATE TABLE statement on the stub wpdb,
+     * skipping those listed in $wpdb->failColumns.
+     */
     function dbDelta(string $sql): array
     {
+        global $wpdb;
+        if (!$wpdb instanceof wpdb || preg_match('/CREATE TABLE (\w+) \((.*)\)/s', $sql, $m) !== 1) {
+            return [];
+        }
+        $table = $m[1];
+        $columns = $wpdb->columns[$table] ?? [];
+        foreach (preg_split('/\R/', $m[2]) ?: [] as $line) {
+            if (preg_match('/^\s*(\w+)\s/', $line, $c) !== 1 || in_array(strtoupper($c[1]), ['PRIMARY', 'KEY', 'UNIQUE', 'INDEX'], true)) {
+                continue;
+            }
+            if (!in_array($c[1], $columns, true) && !in_array($table . '.' . $c[1], $wpdb->failColumns, true)) {
+                $columns[] = $c[1];
+            }
+        }
+        $wpdb->columns[$table] = $columns;
         return [];
     }
 
