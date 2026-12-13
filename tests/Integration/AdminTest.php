@@ -268,6 +268,24 @@ final class AdminTest extends TestCase
         self::assertTrue(user_can(1, Plugin::CAP_SENSITIVE));
     }
 
+    /**
+     * Issue #45: another map_meta_cap callback, at the default priority or a
+     * late one, cannot hand the sensitive capability back to a user who is
+     * not a super admin.
+     */
+    public function testMultisiteDenialIsNotUndoneByALaterMapMetaCapCallback(): void
+    {
+        $this->plugin->register();
+        \WpStub::$multisite = true;
+        \WpStub::addUser(7, 'Editor', [Plugin::CAP_SENSITIVE]);
+        $grant = static fn (array $caps, string $cap): array => $cap === Plugin::CAP_SENSITIVE ? [Plugin::CAP_SENSITIVE] : $caps;
+        add_filter('map_meta_cap', $grant, 10, 2);
+        add_filter('map_meta_cap', $grant, 999, 2);
+        self::assertFalse(user_can(7, Plugin::CAP_SENSITIVE));
+        \WpStub::$superAdmins = [7];
+        self::assertTrue(user_can(7, Plugin::CAP_SENSITIVE));
+    }
+
     public function testJobStateForOtherUsersJob(): void
     {
         $this->act('run', ['profile' => 'default']);
