@@ -33,6 +33,9 @@ final class LifecycleTest extends TestCase
         Plugin::activate();
         $repo = new WpdbJobRepository($wpdb);
         self::assertSame([], $repo->missingColumns());
+        // An administrator's admin load, the one that runs the upgrade.
+        \WpStub::addUser(3, 'Admin', ['activate_plugins']);
+        \WpStub::$currentUser = 3;
 
         // A pre-upgrade schema without `data`, and DDL that cannot add it.
         $wpdb->columns['wp_finetune_export_jobs'] = array_values(array_diff($wpdb->columns['wp_finetune_export_jobs'], ['data']));
